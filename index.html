@@ -194,7 +194,7 @@
       <button id="load-btn">Załaduj partie</button>
       <button id="obs-btn" class="secondary">Kopiuj link dla OBS</button>
     </div>
-    <div id="status-msg">Wskazówka: Obsługiwane są linki typu /tournament/ID, /swiss/ID oraz /broadcast/...</div>
+    <div id="status-msg">Wskazówka: Obsługiwane są linki /tournament/ID, /swiss/ID oraz /broadcast/.../ID</div>
     <div id="obs-url-box"></div>
   </div>
 
@@ -215,26 +215,25 @@
   </div>
 
   <script>
-    const REFRESH_INTERVAL_MS = 30000; // 30 sekund (bezpiecznie dla API Lichess)
-    const RATE_LIMIT_PAUSE_MS = 65000; // 65 sekund pauzy przy błędzie HTTP 429
+    const REFRESH_INTERVAL_MS = 30000;
+    const RATE_LIMIT_PAUSE_MS = 65000;
 
     const userCountryCache = new Map();
     let refreshTimer = null;
     let isLoading = false;
     let backoffUntil = 0;
 
-    // Mapowanie kodów ISO-2 na kody federacji FIDE używane w Broadcastach
     const ISO_TO_FIDE = {
-      PL: ['PL', 'POL'],
-      DE: ['DE', 'GER', 'DEU'],
-      UA: ['UA', 'UKR'],
-      US: ['US', 'USA'],
-      GB: ['GB', 'GBR', 'ENG', 'SCO', 'WLS'],
-      FR: ['FR', 'FRA'],
-      ES: ['ES', 'ESP'],
-      CZ: ['CZ', 'CZE'],
-      NO: ['NO', 'NOR'],
-      IN: ['IN', 'IND']
+      PL: ['PL', 'POL', 'POLAND'],
+      DE: ['DE', 'GER', 'DEU', 'GERMANY'],
+      UA: ['UA', 'UKR', 'UKRAINE'],
+      US: ['US', 'USA', 'UNITED STATES'],
+      GB: ['GB', 'GBR', 'ENG', 'SCO', 'WLS', 'ENGLAND'],
+      FR: ['FR', 'FRA', 'FRANCE'],
+      ES: ['ES', 'ESP', 'SPAIN'],
+      CZ: ['CZ', 'CZE', 'CZECHIA', 'CZECH REPUBLIC'],
+      NO: ['NO', 'NOR', 'NORWAY'],
+      IN: ['IN', 'IND', 'INDIA']
     };
 
     const params = new URLSearchParams(window.location.search);
@@ -259,10 +258,10 @@
       if (statusMsg) statusMsg.textContent = msg;
     }
 
-    function matchesCountry(fed, targetCountry) {
+    function matchesCountry(val, targetCountry) {
       if (targetCountry === 'ALL') return true;
-      if (!fed) return false;
-      const upper = fed.toUpperCase();
+      if (!val) return false;
+      const upper = val.trim().toUpperCase();
       const allowed = ISO_TO_FIDE[targetCountry] || [targetCountry];
       return allowed.includes(upper);
     }
@@ -278,13 +277,9 @@
         if (parts[0] === 'swiss' && parts[1]) {
           return { type: 'swiss', id: parts[1] };
         }
-        if (parts[0] === 'broadcast' && parts.length >= 4) {
-          return {
-            type: 'broadcast',
-            tourSlug: parts[1],
-            roundSlug: parts[2],
-            id: parts[3]
-          };
+        if (parts[0] === 'broadcast' && parts.length >= 2) {
+          // Bierze ostatni segment jako ID rundy (np. 9K8UaJeP)
+          return { type: 'broadcast', id: parts[parts.length - 1] };
         }
         return null;
       } catch {
@@ -295,8 +290,40 @@
     function handleRateLimit(res) {
       if (res.status === 429) {
         backoffUntil = Date.now() + RATE_LIMIT_PAUSE_MS;
-        throw new Error('Limit Lichess (HTTP 429). Pauza na ok. 65 s przed kolejną próbą.');
+        throw new Error('Limit Lichess (HTTP 429). Pauza na ok. 65 s.');
       }
+    }
+
+    // Prosty parser PGN dla rund Broadcast
+    function parsePgnGames(pgnText) {
+      const blocks = pgnText.split(/\n(?=\[Event\s)/);
+      const games = [];
+
+      for (const block of blocks) {
+        if (!block.trim()) continue;
+        const headers = {};
+        const headerRegex = /^\[(\w+)\s+"([^"]*)"\]/gm;
+        let match;
+        while ((match = headerRegex.exec(block)) !== null) {
+          headers[match[1]] = match[2];
+        }
+        if (!headers.White && !headers.Black) continue;
+
+        const res = headers.Result || '*';
+        let resultHtml = '<span class="live-dot" title="Partia trwa"></span>';
+        if (res === '1-0') resultHtml = '1-0';
+        else if (res === '0-1') resultHtml = '0-1';
+        else if (res === '1/2-1/2' || res === '½-½') resultHtml = '1/2';
+
+        games.push({
+          whiteName: headers.White || 'Białe',
+          blackName: headers.Black || 'Czarne',
+          whiteFed: headers.WhiteTeam || headers.WhiteFed || '',
+          blackFed: headers.BlackTeam || headers.BlackFed || '',
+          resultHtml
+        });
+      }
+      return games;
     }
 
     async function fetchUserCountries(usernames) {
@@ -320,4 +347,131 @@
           });
           chunk.forEach(name => {
             if (!userCountryCache.has(name.toLowerCase())) {
-              userCountryCache.
+              userCountryCache.set(name.toLowerCase(), null);
+            }
+          });
+        } catch (err) {
+          console.error('Błąd pobierania profili:', err);
+          if (err.message.includes('429')) throw err;
+        }
+      }
+    }
+
+    function formatResult(game) {
+      if (!game.winner && game.status !== 'draw' && game.status !== 'stalemate' && game.status !== 'timeout') {
+        if (game.status === 'started' || game.status === 'created' || !game.status) {
+          return '<span class="live-dot" title="Partia trwa"></span>';
+        }
+      }
+      if (game.winner === 'white') return '1-0';
+      if (game.winner === 'black') return '0-1';
+      if (game.status === 'draw' || game.status === 'stalemate' || game.status === 'insufficientMaterialClaim') return '1/2';
+      return '<span class="live-dot" title="Partia trwa"></span>';
+    }
+
+    function renderGames(games) {
+      if (!games || games.length === 0) {
+        gamesBody.innerHTML = '<tr><td colspan="2" style="text-align:center; font-size:15px;">Brak partii dla wybranego kraju.</td></tr>';
+        return;
+      }
+
+      const limited = games.slice(0, 6);
+      gamesBody.innerHTML = limited.map(g => `
+        <tr>
+          <td>${g.whiteName}<span class="vs">vs</span>${g.blackName}</td>
+          <td class="status-cell">${g.resultHtml}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function loadGames() {
+      const rawUrl = urlInput.value.trim();
+      const targetCountry = countrySelect.value;
+      const parsed = parseLichessUrl(rawUrl);
+
+      if (!parsed) {
+        setStatus('Błąd linku: wklej pełny link do rundy Broadcast, turnieju Arena lub Swiss.');
+        return;
+      }
+
+      setStatus('Pobieranie danych z Lichess...');
+      let games = [];
+
+      try {
+        if (parsed.type === 'tournament' || parsed.type === 'swiss') {
+          const endpoint = parsed.type === 'tournament'
+            ? `https://lichess.org/api/tournament/${parsed.id}/games?pgnInJson=false&moves=false`
+            : `https://lichess.org/api/swiss/${parsed.id}/games?pgnInJson=false&moves=false`;
+
+          const res = await fetch(endpoint, { headers: { 'Accept': 'application/x-ndjson' } });
+          handleRateLimit(res);
+          if (!res.ok) throw new Error(`Błąd API Lichess (status ${res.status}).`);
+
+          const text = await res.text();
+          const lines = text.trim().split('\n').filter(Boolean);
+          const rawGames = lines.map(line => JSON.parse(line));
+
+          const names = [];
+          rawGames.forEach(g => {
+            if (g.players?.white?.user?.name) names.push(g.players.white.user.name);
+            if (g.players?.black?.user?.name) names.push(g.players.black.user.name);
+          });
+
+          if (targetCountry !== 'ALL') {
+            await fetchUserCountries(names);
+          }
+
+          games = rawGames.filter(g => {
+            if (targetCountry === 'ALL') return true;
+            const wId = (g.players?.white?.user?.id || '').toLowerCase();
+            const bId = (g.players?.black?.user?.id || '').toLowerCase();
+            return userCountryCache.get(wId) === targetCountry || userCountryCache.get(bId) === targetCountry;
+          }).map(g => ({
+            whiteName: g.players?.white?.user?.name || 'Białe',
+            blackName: g.players?.black?.user?.name || 'Czarne',
+            resultHtml: formatResult(g)
+          }));
+
+        } else if (parsed.type === 'broadcast') {
+          const apiUrl = `https://lichess.org/api/broadcast/round/${parsed.id}.pgn`;
+          const res = await fetch(apiUrl);
+          handleRateLimit(res);
+          if (!res.ok) throw new Error(`Nie udało się pobrać PGN rundy (status ${res.status}).`);
+
+          const pgnText = await res.text();
+          const allGames = parsePgnGames(pgnText);
+
+          games = allGames.filter(g =>
+            matchesCountry(g.whiteFed, targetCountry) || matchesCountry(g.blackFed, targetCountry)
+          );
+
+          // Jeśli w PGN nie ma federacji (Team), pokaż informację
+          if (games.length === 0 && targetCountry !== 'ALL' && allGames.length > 0) {
+            renderGames([]);
+            setStatus(`Pobrano ${allGames.length} partii, ale brak dopasowań dla ${targetCountry} (wybierz "Wszyscy", jeśli PGN nie zawiera flag).`);
+            return;
+          }
+        }
+
+        renderGames(games);
+        setStatus(`Załadowano ${games.length} partii (pokazano maks. 6). Auto-odświeżanie co 30s.`);
+      } catch (err) {
+        console.error(err);
+        setStatus('Błąd: ' + err.message);
+      }
+    }
+
+    async function safeLoadGames() {
+      const now = Date.now();
+      if (isLoading || now < backoffUntil) {
+        if (now < backoffUntil) {
+          const secsLeft = Math.ceil((backoffUntil - now) / 1000);
+          setStatus(`Pauza po limicie Lichess (429). Kolejna próba za ok. ${secsLeft}s...`);
+        }
+        return;
+      }
+      isLoading = true;
+      try {
+        await loadGames();
+      } finally {
+        is
