@@ -177,6 +177,7 @@
     <div class="form-row">
       <input type="text" id="lichess-url" placeholder="Wklej link Lichess (turniej Arena / Swiss / Broadcast)..." />
       <select id="country-select" title="Wybierz kraj">
+        <option value="ALL">Wszyscy (bez filtra)</option>
         <option value="PL">Polska (PL / POL)</option>
         <option value="DE">Niemcy (DE / GER)</option>
         <option value="UA">Ukraina (UA / UKR)</option>
@@ -187,7 +188,6 @@
         <option value="CZ">Czechy (CZ / CZE)</option>
         <option value="NO">Norwegia (NO / NOR)</option>
         <option value="IN">Indie (IN / IND)</option>
-        <option value="ALL">Wszyscy (bez filtra)</option>
       </select>
     </div>
     <div class="form-row">
@@ -238,7 +238,7 @@
 
     const params = new URLSearchParams(window.location.search);
     const paramUrl = params.get('url');
-    const paramCountry = params.get('country') || 'PL';
+    const paramCountry = params.get('country') || 'ALL';
     const isObsMode = params.get('obs') === '1';
 
     if (isObsMode) {
@@ -278,7 +278,6 @@
           return { type: 'swiss', id: parts[1] };
         }
         if (parts[0] === 'broadcast' && parts.length >= 2) {
-          // Bierze ostatni segment jako ID rundy (np. 9K8UaJeP)
           return { type: 'broadcast', id: parts[parts.length - 1] };
         }
         return null;
@@ -294,9 +293,10 @@
       }
     }
 
-    // Prosty parser PGN dla rund Broadcast
+    // Odporny na CRLF parser PGN
     function parsePgnGames(pgnText) {
-      const blocks = pgnText.split(/\n(?=\[Event\s)/);
+      const normalized = pgnText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      const blocks = normalized.split(/(?=^\[Event\s)/m);
       const games = [];
 
       for (const block of blocks) {
@@ -318,8 +318,8 @@
         games.push({
           whiteName: headers.White || 'Białe',
           blackName: headers.Black || 'Czarne',
-          whiteFed: headers.WhiteTeam || headers.WhiteFed || '',
-          blackFed: headers.BlackTeam || headers.BlackFed || '',
+          whiteFed: headers.WhiteTeam || headers.WhiteFed || headers.WhiteCountry || '',
+          blackFed: headers.BlackTeam || headers.BlackFed || headers.BlackCountry || '',
           resultHtml
         });
       }
@@ -403,7 +403,7 @@
             ? `https://lichess.org/api/tournament/${parsed.id}/games?pgnInJson=false&moves=false`
             : `https://lichess.org/api/swiss/${parsed.id}/games?pgnInJson=false&moves=false`;
 
-          const res = await fetch(endpoint, { headers: { 'Accept': 'application/x-ndjson' } });
+          const res = await fetch(endpoint, { headers: { 'Accept': 'application/x-ndjson' }, cache: 'no-store' });
           handleRateLimit(res);
           if (!res.ok) throw new Error(`Błąd API Lichess (status ${res.status}).`);
 
@@ -413,65 +413,3 @@
 
           const names = [];
           rawGames.forEach(g => {
-            if (g.players?.white?.user?.name) names.push(g.players.white.user.name);
-            if (g.players?.black?.user?.name) names.push(g.players.black.user.name);
-          });
-
-          if (targetCountry !== 'ALL') {
-            await fetchUserCountries(names);
-          }
-
-          games = rawGames.filter(g => {
-            if (targetCountry === 'ALL') return true;
-            const wId = (g.players?.white?.user?.id || '').toLowerCase();
-            const bId = (g.players?.black?.user?.id || '').toLowerCase();
-            return userCountryCache.get(wId) === targetCountry || userCountryCache.get(bId) === targetCountry;
-          }).map(g => ({
-            whiteName: g.players?.white?.user?.name || 'Białe',
-            blackName: g.players?.black?.user?.name || 'Czarne',
-            resultHtml: formatResult(g)
-          }));
-
-        } else if (parsed.type === 'broadcast') {
-          const apiUrl = `https://lichess.org/api/broadcast/round/${parsed.id}.pgn`;
-          const res = await fetch(apiUrl);
-          handleRateLimit(res);
-          if (!res.ok) throw new Error(`Nie udało się pobrać PGN rundy (status ${res.status}).`);
-
-          const pgnText = await res.text();
-          const allGames = parsePgnGames(pgnText);
-
-          games = allGames.filter(g =>
-            matchesCountry(g.whiteFed, targetCountry) || matchesCountry(g.blackFed, targetCountry)
-          );
-
-          // Jeśli w PGN nie ma federacji (Team), pokaż informację
-          if (games.length === 0 && targetCountry !== 'ALL' && allGames.length > 0) {
-            renderGames([]);
-            setStatus(`Pobrano ${allGames.length} partii, ale brak dopasowań dla ${targetCountry} (wybierz "Wszyscy", jeśli PGN nie zawiera flag).`);
-            return;
-          }
-        }
-
-        renderGames(games);
-        setStatus(`Załadowano ${games.length} partii (pokazano maks. 6). Auto-odświeżanie co 30s.`);
-      } catch (err) {
-        console.error(err);
-        setStatus('Błąd: ' + err.message);
-      }
-    }
-
-    async function safeLoadGames() {
-      const now = Date.now();
-      if (isLoading || now < backoffUntil) {
-        if (now < backoffUntil) {
-          const secsLeft = Math.ceil((backoffUntil - now) / 1000);
-          setStatus(`Pauza po limicie Lichess (429). Kolejna próba za ok. ${secsLeft}s...`);
-        }
-        return;
-      }
-      isLoading = true;
-      try {
-        await loadGames();
-      } finally {
-        is
