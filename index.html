@@ -19,12 +19,11 @@
 
     body {
       font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-      background-color: transparent; /* Transparentne tło dla OBS */
+      background-color: transparent;
       color: var(--gold);
       overflow: hidden;
     }
 
-    /* Panel sterowania - widoczny tylko gdy NIE jesteśmy w trybie OBS */
     #controls {
       background: var(--bg-panel);
       border: 1px solid var(--gold);
@@ -106,7 +105,6 @@
       display: none;
     }
 
-    /* Kontener tabeli dla OBS (6 wierszy <= ~265px wysokości przy 1920x1080) */
     #overlay-container {
       padding: 10px;
       display: inline-block;
@@ -116,11 +114,11 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      background: transparent; /* Pełna przezroczystość wnętrza */
+      background: transparent;
       color: var(--gold);
-      font-size: 18px; /* 6 wierszy + nagłówek ≈ 255px wysokości (< 1/4 z 1080px) */
+      font-size: 18px;
       font-weight: 600;
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85); /* Delikatny cień dla czytelności na streamie */
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
     }
 
     th, td {
@@ -143,7 +141,6 @@
       width: 72px;
     }
 
-    /* Migające kółeczko dla trwającej partii */
     .live-dot {
       display: inline-block;
       width: 10px;
@@ -168,7 +165,6 @@
       margin: 0 6px;
     }
 
-    /* Ukrycie panelu w trybie OBS */
     body.obs-mode #controls {
       display: none !important;
     }
@@ -181,16 +177,16 @@
     <div class="form-row">
       <input type="text" id="lichess-url" placeholder="Wklej link Lichess (turniej Arena / Swiss / Broadcast)..." />
       <select id="country-select" title="Wybierz kraj">
-        <option value="PL">Polska (PL)</option>
-        <option value="DE">Niemcy (DE)</option>
-        <option value="UA">Ukraina (UA)</option>
-        <option value="US">USA (US)</option>
-        <option value="GB">Wielka Brytania (GB)</option>
-        <option value="FR">Francja (FR)</option>
-        <option value="ES">Hiszpania (ES)</option>
-        <option value="CZ">Czechy (CZ)</option>
-        <option value="NO">Norwegia (NO)</option>
-        <option value="IN">Indie (IN)</option>
+        <option value="PL">Polska (PL / POL)</option>
+        <option value="DE">Niemcy (DE / GER)</option>
+        <option value="UA">Ukraina (UA / UKR)</option>
+        <option value="US">USA (US / USA)</option>
+        <option value="GB">Wielka Brytania (GB / ENG)</option>
+        <option value="FR">Francja (FR / FRA)</option>
+        <option value="ES">Hiszpania (ES / ESP)</option>
+        <option value="CZ">Czechy (CZ / CZE)</option>
+        <option value="NO">Norwegia (NO / NOR)</option>
+        <option value="IN">Indie (IN / IND)</option>
         <option value="ALL">Wszyscy (bez filtra)</option>
       </select>
     </div>
@@ -222,7 +218,20 @@
     const userCountryCache = new Map();
     let refreshTimer = null;
 
-    // Parsowanie parametrów URL (dla trybu OBS)
+    // Mapowanie kodów ISO-2 na kody federacji FIDE używane w Broadcastach
+    const ISO_TO_FIDE = {
+      PL: ['PL', 'POL'],
+      DE: ['DE', 'GER', 'DEU'],
+      UA: ['UA', 'UKR'],
+      US: ['US', 'USA'],
+      GB: ['GB', 'GBR', 'ENG', 'SCO', 'WLS'],
+      FR: ['FR', 'FRA'],
+      ES: ['ES', 'ESP'],
+      CZ: ['CZ', 'CZE'],
+      NO: ['NO', 'NOR'],
+      IN: ['IN', 'IND']
+    };
+
     const params = new URLSearchParams(window.location.search);
     const paramUrl = params.get('url');
     const paramCountry = params.get('country') || 'PL';
@@ -245,9 +254,18 @@
       if (statusMsg) statusMsg.textContent = msg;
     }
 
+    function matchesCountry(fed, targetCountry) {
+      if (targetCountry === 'ALL') return true;
+      if (!fed) return false;
+      const upper = fed.toUpperCase();
+      const allowed = ISO_TO_FIDE[targetCountry] || [targetCountry];
+      return allowed.includes(upper);
+    }
+
     function parseLichessUrl(rawUrl) {
       try {
-        const u = new URL(rawUrl.trim());
+        const cleanUrl = rawUrl.trim().split('#')[0].split('?')[0];
+        const u = new URL(cleanUrl);
         const parts = u.pathname.split('/').filter(Boolean);
         if (parts[0] === 'tournament' && parts[1]) {
           return { type: 'tournament', id: parts[1] };
@@ -255,10 +273,14 @@
         if (parts[0] === 'swiss' && parts[1]) {
           return { type: 'swiss', id: parts[1] };
         }
-        if (parts[0] === 'broadcast') {
-          // Format: /broadcast/nazwa/runda/ID_RUNDY
-          const id = parts[parts.length - 1];
-          return { type: 'broadcast', id };
+        if (parts[0] === 'broadcast' && parts.length >= 4) {
+          // Format: /broadcast/{tourSlug}/{roundSlug}/{roundId}
+          return {
+            type: 'broadcast',
+            tourSlug: parts[1],
+            roundSlug: parts[2],
+            id: parts[3]
+          };
         }
         return null;
       } catch {
@@ -266,179 +288,8 @@
       }
     }
 
-    // Pobiera kraje użytkowników z Lichess API (z cache)
     async function fetchUserCountries(usernames) {
       const missing = [...new Set(usernames.filter(u => u && !userCountryCache.has(u.toLowerCase())))];
       if (missing.length === 0) return;
 
-      // API /api/users przyjmuje do 300 nazw naraz oddzielonych przecinkami
-      for (let i = 0; i < missing.length; i += 200) {
-        const chunk = missing.slice(i, i + 200);
-        try {
-          const res = await fetch('https://lichess.org/api/users', {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain' },
-            body: chunk.join(',')
-          });
-          if (!res.ok) continue;
-          const users = await res.json();
-          users.forEach(user => {
-            const flag = user.profile && user.profile.flag ? user.profile.flag.toUpperCase() : null;
-            userCountryCache.set(user.id.toLowerCase(), flag);
-          });
-          chunk.forEach(name => {
-            if (!userCountryCache.has(name.toLowerCase())) {
-              userCountryCache.set(name.toLowerCase(), null);
-            }
-          });
-        } catch (err) {
-          console.error('Błąd pobierania profili:', err);
-        }
-      }
-    }
-
-    function formatResult(game) {
-      // Jeśli partia nadal trwa
-      if (!game.winner && game.status !== 'draw' && game.status !== 'stalemate' && game.status !== 'timeout') {
-        if (game.status === 'started' || game.status === 'created' || !game.status) {
-          return '<span class="live-dot" title="Partia trwa"></span>';
-        }
-      }
-      if (game.winner === 'white') return '1-0';
-      if (game.winner === 'black') return '0-1';
-      if (game.status === 'draw' || game.status === 'stalemate' || game.status === 'insufficientMaterialClaim') return '1/2';
-      return '<span class="live-dot" title="Partia trwa"></span>';
-    }
-
-    function renderGames(games) {
-      if (!games || games.length === 0) {
-        gamesBody.innerHTML = '<tr><td colspan="2" style="text-align:center; font-size:15px;">Brak partii dla wybranego kraju.</td></tr>';
-        return;
-      }
-
-      // Limitujemy do 6 widocznych wierszy (zgodnie z wymaganiem 1/4 ekranu)
-      const limited = games.slice(0, 6);
-      gamesBody.innerHTML = limited.map(g => {
-        const w = g.whiteName;
-        const b = g.blackName;
-        const resHtml = g.resultHtml;
-        return `
-          <tr>
-            <td>${w}<span class="vs">vs</span>${b}</td>
-            <td class="status-cell">${resHtml}</td>
-          </tr>
-        `;
-      }).join('');
-    }
-
-    async function loadGames() {
-      const rawUrl = urlInput.value.trim();
-      const targetCountry = countrySelect.value;
-      const parsed = parseLichessUrl(rawUrl);
-
-      if (!parsed) {
-        setStatus('Nie rozpoznano linku Lichess. Użyj linku do turnieju Arena, Swiss lub Broadcast.');
-        return;
-      }
-
-      setStatus('Pobieranie danych z Lichess...');
-      let games = [];
-
-      try {
-        if (parsed.type === 'tournament' || parsed.type === 'swiss') {
-          const endpoint = parsed.type === 'tournament'
-            ? `https://lichess.org/api/tournament/${parsed.id}/games?pgnInJson=false&moves=false`
-            : `https://lichess.org/api/swiss/${parsed.id}/games?pgnInJson=false&moves=false`;
-
-          const res = await fetch(endpoint, { headers: { 'Accept': 'application/x-ndjson' } });
-          if (!res.ok) throw new Error('Błąd API Lichess (sprawdź czy link jest publiczny).');
-
-          const text = await res.text();
-          const lines = text.trim().split('\n').filter(Boolean);
-          const rawGames = lines.map(line => JSON.parse(line));
-
-          // Zbierz nazwy graczy do sprawdzenia kraju
-          const names = [];
-          rawGames.forEach(g => {
-            if (g.players?.white?.user?.name) names.push(g.players.white.user.name);
-            if (g.players?.black?.user?.name) names.push(g.players.black.user.name);
-          });
-
-          if (targetCountry !== 'ALL') {
-            await fetchUserCountries(names);
-          }
-
-          games = rawGames.filter(g => {
-            if (targetCountry === 'ALL') return true;
-            const wId = (g.players?.white?.user?.id || '').toLowerCase();
-            const bId = (g.players?.black?.user?.id || '').toLowerCase();
-            return userCountryCache.get(wId) === targetCountry || userCountryCache.get(bId) === targetCountry;
-          }).map(g => ({
-            whiteName: g.players?.white?.user?.name || 'Białe',
-            blackName: g.players?.black?.user?.name || 'Czarne',
-            resultHtml: formatResult(g)
-          }));
-
-        } else if (parsed.type === 'broadcast') {
-          // Dla Broadcastów pobieramy dane rundy z Lichess API
-          const res = await fetch(`https://lichess.org/api/broadcast/round/${parsed.id}`);
-          if (!res.ok) throw new Error('Nie udało się pobrać rundy Broadcast. Wklej link bezpośrednio do rundy.');
-          const data = await res.json();
-          const rawGames = data.games || [];
-
-          games = rawGames.filter(g => {
-            if (targetCountry === 'ALL') return true;
-            const wFed = (g.players?.[0]?.fed || '').toUpperCase();
-            const bFed = (g.players?.[1]?.fed || '').toUpperCase();
-            return wFed === targetCountry || bFed === targetCountry;
-          }).map(g => {
-            let resultHtml = '<span class="live-dot" title="Partia trwa"></span>';
-            if (g.status === '1-0') resultHtml = '1-0';
-            else if (g.status === '0-1') resultHtml = '0-1';
-            else if (g.status === '½-½' || g.status === '1/2-1/2') resultHtml = '1/2';
-            return {
-              whiteName: g.players?.[0]?.name || 'Białe',
-              blackName: g.players?.[1]?.name || 'Czarne',
-              resultHtml
-            };
-          });
-        }
-
-        // Najpierw partie trwające, potem zakończone
-        renderGames(games);
-        setStatus(`Załadowano ${games.length} partii (pokazano maks. 6). Auto-odświeżanie co 10s.`);
-      } catch (err) {
-        console.error(err);
-        setStatus('Błąd: ' + err.message);
-      }
-    }
-
-    document.getElementById('load-btn').addEventListener('click', () => {
-      loadGames();
-      if (refreshTimer) clearInterval(refreshTimer);
-      refreshTimer = setInterval(loadGames, 10000);
-    });
-
-    document.getElementById('obs-btn').addEventListener('click', () => {
-      const rawUrl = urlInput.value.trim();
-      const country = countrySelect.value;
-      if (!rawUrl) {
-        setStatus('Najpierw wklej link do turnieju Lichess!');
-        return;
-      }
-      const base = window.location.origin + window.location.pathname;
-      const obsUrl = `${base}?obs=1&country=${encodeURIComponent(country)}&url=${encodeURIComponent(rawUrl)}`;
-      obsUrlBox.style.display = 'block';
-      obsUrlBox.textContent = obsUrl;
-      navigator.clipboard?.writeText(obsUrl).catch(() => {});
-      setStatus('Skopiowano link do OBS! Wklej go w OBS jako Browser Source.');
-    });
-
-    // Automatyczny start w trybie OBS
-    if (isObsMode && paramUrl) {
-      loadGames();
-      refreshTimer = setInterval(loadGames, 10000);
-    }
-  </script>
-</body>
-</html>
+      for (let i = 0; i < missing.length; i += 2
