@@ -39,11 +39,7 @@
       outline: none;
       font-family: inherit;
     }
-    textarea {
-      width: 100%;
-      min-height: 76px;
-      resize: vertical;
-    }
+    textarea { width: 100%; min-height: 76px; resize: vertical; }
     input[type="text"] { flex: 1; min-width: 240px; }
     textarea:focus, input[type="text"]:focus, select:focus { border-color: var(--gold); }
     button {
@@ -64,7 +60,7 @@
       border: 1px dashed var(--gold-dim); font-size: 12px; word-break: break-all;
       color: var(--gold); display: none;
     }
-    #overlay-container { padding: 10px; display: inline-block; min-width: 560px; }
+    #overlay-container { padding: 10px; display: inline-block; min-width: 520px; }
     table {
       width: 100%; border-collapse: collapse; background: transparent;
       color: var(--gold); font-size: 18px; font-weight: 600;
@@ -72,7 +68,7 @@
     }
     th, td { border: 1.5px solid var(--gold); padding: 6px 12px; background: transparent; white-space: nowrap; }
     th { font-size: 14px; text-transform: uppercase; letter-spacing: 0.8px; text-align: left; padding: 5px 12px; }
-    td.board-cell, th.board-cell { text-align: center; width: 78px; }
+    td.board-cell, th.board-cell { text-align: center; width: 44px; padding: 6px 4px; }
     td.status-cell, th.status-cell { text-align: center; width: 78px; }
     .live-dot {
       display: inline-block; width: 10px; height: 10px; border-radius: 50%;
@@ -94,27 +90,18 @@
     <div class="form-row">
       <textarea
         id="lichess-urls"
-        placeholder="Wklej jeden lub kilka linków Lichess (po jednym w linii, np. rundy Broadcast / Arena / Swiss)..."
+        placeholder="Wklej jeden lub kilka linków Lichess (po jednym w linii: Broadcast / Arena / Swiss)..."
       ></textarea>
     </div>
     <div class="form-row">
-      <select id="country-select" title="Wybierz kraj">
-        <option value="ALL">Wszyscy (bez filtra)</option>
-        <option value="PL">Polska (PL / POL + nazwiska)</option>
-        <option value="DE">Niemcy (DE / GER)</option>
-        <option value="UA">Ukraina (UA / UKR)</option>
-        <option value="US">USA (US / USA)</option>
-        <option value="GB">Wielka Brytania (GB / ENG)</option>
-        <option value="FR">Francja (FR / FRA)</option>
-        <option value="ES">Hiszpania (ES / ESP)</option>
-        <option value="CZ">Czechy (CZ / CZE)</option>
-        <option value="NO">Norwegia (NO / NOR)</option>
-        <option value="IN">Indie (IN / IND)</option>
+      <select id="mode-select" title="Tryb wyświetlania">
+        <option value="TOP6">Pierwsze 6 szachownic</option>
+        <option value="PL_MANUAL">6 szachownic Polaków (ręczna lista)</option>
       </select>
       <input
         type="text"
-        id="custom-names"
-        placeholder="Dodatkowe nazwiska (np. Duda, Wojtaszek, Kiolbasa)..."
+        id="names-input"
+        placeholder="Nazwiska Polaków (po przecinku, np. Duda, Wojtaszek, Kiolbasa)..."
       />
     </div>
     <div class="form-row">
@@ -129,7 +116,7 @@
     <table id="games-table">
       <thead>
         <tr>
-          <th class="board-cell">Stół</th>
+          <th class="board-cell"></th>
           <th>Partia</th>
           <th class="status-cell">Wynik</th>
         </tr>
@@ -145,61 +132,28 @@
   <script>
     const REFRESH_INTERVAL_MS = 30000;
     const RATE_LIMIT_PAUSE_MS = 65000;
-    const userCountryCache = new Map();
+
     let refreshTimer = null;
     let isLoading = false;
     let backoffUntil = 0;
 
-    const ISO_TO_FIDE = {
-      PL: ['PL', 'POL', 'POLAND'],
-      DE: ['DE', 'GER', 'DEU', 'GERMANY'],
-      UA: ['UA', 'UKR', 'UKRAINE'],
-      US: ['US', 'USA', 'UNITED STATES'],
-      GB: ['GB', 'GBR', 'ENG', 'SCO', 'WLS', 'ENGLAND'],
-      FR: ['FR', 'FRA', 'FRANCE'],
-      ES: ['ES', 'ESP', 'SPAIN'],
-      CZ: ['CZ', 'CZE', 'CZECHIA', 'CZECH REPUBLIC'],
-      NO: ['NO', 'NOR', 'NORWAY'],
-      IN: ['IN', 'IND', 'INDIA']
-    };
-
-    // Rozszerzalna lista nazwisk (zwłaszcza pod Broadcasty bez tagów kraju)
-    const FED_SURNAMES = {
-      PL: [
-        'duda', 'wojtaszek', 'piorun', 'bartel', 'sadzikowski', 'kula', 'tomczak',
-        'malec', 'lomaszov', 'sliwicki', 'klekowski', 'zawadzka', 'maltsevskaya',
-        'kulon', 'kaczorowska', 'malicka', 'rudzinska', 'kiolbasa', 'sliwicka',
-        'moroni', 'dragun', 'szpar', 'grzelak', 'kuczyński', 'kuczynski', 'hnydiuk',
-        'hejna', 'jakubiec', 'sroka', 'urbas', 'polok', 'beben', 'cieslak', 'sobolewski'
-      ],
-      DE: ['keymer', 'bluebaum', 'svane', 'donchenko', 'nisipeanu', 'wagner', 'paehtz', 'heinemann'],
-      UA: ['ivanchuk', 'korobov', 'volokitin', 'onischuk', 'muzychuk', 'ushenina', 'buksa', 'osmak'],
-      US: ['nakamura', 'caruana', 'so', 'aronian', 'dominguez', 'seevian', 'niemann', 'krush', 'yip', 'lee'],
-      GB: ['adams', 'mcnab', 'jones', 'howell', 'ward', 'houska', 'pitl'],
-      FR: ['firouzja', 'vachier-lagrave', 'bacrot', 'lagarde', 'milliet', 'guichard'],
-      ES: ['vallejo', 'anton', 'salgado', 'pichot', 'vega', 'garcia'],
-      CZ: ['navara', 'krejci', 'nguyen', 'stec', 'hajkova', 'olszarova'],
-      NO: ['carlsen', 'tari', 'christiansen', 'urkedal', 'agdestein', 'machlik'],
-      IN: ['gukesh', 'praggnanandhaa', 'erigaisi', 'vidit', 'harikrishna', 'humpy', 'harika', 'vaishali']
-    };
-
     const params = new URLSearchParams(window.location.search);
     const paramUrls = params.get('urls') || params.get('url') || '';
-    const paramCountry = params.get('country') || 'ALL';
+    const paramMode = params.get('mode') || 'TOP6';
     const paramNames = params.get('names') || '';
     const isObsMode = params.get('obs') === '1';
     if (isObsMode) document.body.classList.add('obs-mode');
 
     const urlsInput = document.getElementById('lichess-urls');
-    const customNamesInput = document.getElementById('custom-names');
-    const countrySelect = document.getElementById('country-select');
+    const modeSelect = document.getElementById('mode-select');
+    const namesInput = document.getElementById('names-input');
     const statusMsg = document.getElementById('status-msg');
     const gamesBody = document.getElementById('games-body');
     const obsUrlBox = document.getElementById('obs-url-box');
 
     if (paramUrls) urlsInput.value = paramUrls.replace(/\|/g, '\n');
-    if (paramNames) customNamesInput.value = paramNames;
-    if (paramCountry) countrySelect.value = paramCountry;
+    if (paramMode === 'PL_MANUAL' || paramMode === 'TOP6') modeSelect.value = paramMode;
+    if (paramNames) namesInput.value = paramNames;
 
     function setStatus(msg) { if (statusMsg) statusMsg.textContent = msg; }
 
@@ -215,8 +169,8 @@
         .trim();
     }
 
-    function getCustomNameList() {
-      return (customNamesInput.value || '')
+    function getNamesList() {
+      return (namesInput.value || '')
         .split(/[,;\n]+/)
         .map(normalizeName)
         .filter(Boolean);
@@ -231,29 +185,8 @@
       )];
     }
 
-    function matchesCountryTag(val, targetCountry) {
-      if (targetCountry === 'ALL') return true;
-      if (!val) return false;
-      const upper = val.trim().toUpperCase();
-      return (ISO_TO_FIDE[targetCountry] || [targetCountry]).includes(upper);
-    }
-
-    function matchesNameList(game, targetCountry, customNames) {
-      const w = normalizeName(game.whiteName);
-      const b = normalizeName(game.blackName);
-
-      if (customNames.some(n => w.includes(n) || b.includes(n))) {
-        return true;
-      }
-
-      const builtIn = (FED_SURNAMES[targetCountry] || []).map(normalizeName);
-      return builtIn.some(n => n && (w.includes(n) || b.includes(n)));
-    }
-
     function extractBoardNumber(headers, fallbackIdx) {
-      if (headers.Board && String(headers.Board).trim()) {
-        return String(headers.Board).trim();
-      }
+      if (headers.Board && String(headers.Board).trim()) return String(headers.Board).trim();
       const roundStr = String(headers.Round || '').trim();
       const dotMatch = roundStr.match(/\.(\d+)$/);
       if (dotMatch) return dotMatch[1];
@@ -282,7 +215,7 @@
       }
     }
 
-    function parsePgnGames(pgnText, sourceLabel) {
+    function parsePgnGames(pgnText) {
       const normalized = pgnText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
       const blocks = normalized.split(/(?=^\[Event\s)/m);
       const games = [];
@@ -303,38 +236,13 @@
 
         games.push({
           board: extractBoardNumber(headers, idx),
-          source: sourceLabel,
           whiteName: headers.White || 'Białe',
           blackName: headers.Black || 'Czarne',
-          whiteFed: headers.WhiteTeam || headers.WhiteFed || headers.WhiteCountry || '',
-          blackFed: headers.BlackTeam || headers.BlackFed || headers.BlackCountry || '',
           resultHtml
         });
       });
 
       return games;
-    }
-
-    async function fetchUserCountries(usernames) {
-      const missing = [...new Set(usernames.filter(u => u && !userCountryCache.has(u.toLowerCase())))];
-      for (let i = 0; i < missing.length; i += 200) {
-        const chunk = missing.slice(i, i + 200);
-        const res = await fetch('https://lichess.org/api/users', {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain' },
-          body: chunk.join(',')
-        });
-        handleRateLimit(res);
-        if (!res.ok) continue;
-        const users = await res.json();
-        users.forEach(user => {
-          const flag = user.profile && user.profile.flag ? user.profile.flag.toUpperCase() : null;
-          userCountryCache.set(user.id.toLowerCase(), flag);
-        });
-        chunk.forEach(name => {
-          if (!userCountryCache.has(name.toLowerCase())) userCountryCache.set(name.toLowerCase(), null);
-        });
-      }
     }
 
     function formatResult(game) {
@@ -351,7 +259,7 @@
 
     function renderGames(games) {
       if (!games || games.length === 0) {
-        gamesBody.innerHTML = '<tr><td colspan="3" style="text-align:center; font-size:15px;">Brak partii dla wybranego kraju / listy.</td></tr>';
+        gamesBody.innerHTML = '<tr><td colspan="3" style="text-align:center; font-size:15px;">Brak dopasowanych partii.</td></tr>';
         return;
       }
       gamesBody.innerHTML = games.slice(0, 6).map(g => `
@@ -363,7 +271,7 @@
       `).join('');
     }
 
-    async function fetchSingleSource(parsed, targetCountry, customNames) {
+    async function fetchSingleSource(parsed) {
       if (parsed.type === 'tournament' || parsed.type === 'swiss') {
         const endpoint = parsed.type === 'tournament'
           ? `https://lichess.org/api/tournament/${parsed.id}/games?pgnInJson=false&moves=false`
@@ -372,56 +280,40 @@
         handleRateLimit(res);
         if (!res.ok) throw new Error(`API ${parsed.id} (HTTP ${res.status})`);
         const rawGames = (await res.text()).trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
-        const names = rawGames.flatMap(g => [g.players?.white?.user?.name, g.players?.black?.user?.name].filter(Boolean));
-        if (targetCountry !== 'ALL') await fetchUserCountries(names);
 
-        return rawGames
-          .map((g, idx) => ({
-            board: String(idx + 1),
-            source: parsed.id,
-            whiteName: g.players?.white?.user?.name || 'Białe',
-            blackName: g.players?.black?.user?.name || 'Czarne',
-            wId: (g.players?.white?.user?.id || '').toLowerCase(),
-            bId: (g.players?.black?.user?.id || '').toLowerCase(),
-            resultHtml: formatResult(g)
-          }))
-          .filter(g => {
-            if (targetCountry === 'ALL') return true;
-            if (userCountryCache.get(g.wId) === targetCountry || userCountryCache.get(g.bId) === targetCountry) {
-              return true;
-            }
-            return matchesNameList(g, targetCountry, customNames);
-          });
+        return rawGames.map((g, idx) => ({
+          board: String(idx + 1),
+          whiteName: g.players?.white?.user?.name || 'Białe',
+          blackName: g.players?.black?.user?.name || 'Czarne',
+          resultHtml: formatResult(g)
+        }));
       }
 
       const res = await fetch(`https://lichess.org/api/broadcast/round/${parsed.id}.pgn`, { cache: 'no-store' });
       handleRateLimit(res);
       if (!res.ok) throw new Error(`PGN ${parsed.id} (HTTP ${res.status})`);
-      const allGames = parsePgnGames(await res.text(), parsed.id);
-
-      return allGames.filter(g => {
-        if (targetCountry === 'ALL') return true;
-        if (matchesCountryTag(g.whiteFed, targetCountry) || matchesCountryTag(g.blackFed, targetCountry)) {
-          return true;
-        }
-        return matchesNameList(g, targetCountry, customNames);
-      });
+      return parsePgnGames(await res.text());
     }
 
     async function loadGames() {
       const rawUrls = parseUrlsList(urlsInput.value);
-      const targetCountry = countrySelect.value;
-      const customNames = getCustomNameList();
+      const mode = modeSelect.value;
+      const names = getNamesList();
 
       if (rawUrls.length === 0) {
         setStatus('Wklej co najmniej jeden link do rundy Broadcast, turnieju Arena lub Swiss.');
         return;
       }
 
-      const parsedList = rawUrls.map(u => ({ raw: u, parsed: parseLichessUrl(u) }));
-      const valid = parsedList.filter(x => x.parsed);
+      const valid = rawUrls.map(parseLichessUrl).filter(Boolean);
       if (valid.length === 0) {
         setStatus('Nie rozpoznano żadnego poprawnego linku Lichess.');
+        return;
+      }
+
+      if (mode === 'PL_MANUAL' && names.length === 0) {
+        renderGames([]);
+        setStatus('Wpisz nazwiska Polaków w polu obok (oddzielone przecinkiem).');
         return;
       }
 
@@ -429,9 +321,9 @@
       const collected = [];
       const errors = [];
 
-      for (const item of valid) {
+      for (const parsed of valid) {
         try {
-          const games = await fetchSingleSource(item.parsed, targetCountry, customNames);
+          const games = await fetchSingleSource(parsed);
           collected.push(...games);
         } catch (err) {
           errors.push(err.message);
@@ -439,10 +331,19 @@
         }
       }
 
-      renderGames(collected);
+      const filtered = mode === 'PL_MANUAL'
+        ? collected.filter(g => {
+            const w = normalizeName(g.whiteName);
+            const b = normalizeName(g.blackName);
+            return names.some(n => w.includes(n) || b.includes(n));
+          })
+        : collected;
+
+      renderGames(filtered);
       const errNote = errors.length ? ` | Błędy: ${errors.join(', ')}` : '';
+      const modeLabel = mode === 'PL_MANUAL' ? 'lista Polaków' : 'pierwsze 6';
       setStatus(
-        `Załadowano ${collected.length} partii z ${valid.length} linków (pokazano maks. 6)${errNote}. Auto-odświeżanie co 30s.`
+        `Tryb: ${modeLabel}. Dopasowano ${filtered.length} z ${collected.length} partii (pokazano maks. 6)${errNote}.`
       );
     }
 
@@ -472,17 +373,17 @@
         setStatus('Najpierw wklej link(i) do turnieju Lichess!');
         return;
       }
-      const names = (customNamesInput.value || '').trim();
+      const names = (namesInput.value || '').trim();
       const base = `${window.location.origin}${window.location.pathname}`;
       const obsUrl =
-        `${base}?obs=1&country=${encodeURIComponent(countrySelect.value)}` +
+        `${base}?obs=1&mode=${encodeURIComponent(modeSelect.value)}` +
         `&urls=${encodeURIComponent(rawUrls.join('|'))}` +
         (names ? `&names=${encodeURIComponent(names)}` : '');
 
       obsUrlBox.style.display = 'block';
       obsUrlBox.textContent = obsUrl;
       navigator.clipboard?.writeText(obsUrl).catch(() => {});
-      setStatus('Skopiowano link do OBS (z listą linków i nazwisk).');
+      setStatus('Skopiowano link do OBS.');
     }
 
     if (isObsMode && paramUrls) startPolling();
