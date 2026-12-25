@@ -143,7 +143,20 @@
       IN: ['IN', 'IND', 'INDIA']
     };
 
-    const FED_FIDE_IDS = { PL: new Set([]) };
+    // Opcjonalna lista FIDE ID
+    const FED_FIDE_IDS = {
+      PL: new Set([])
+    };
+
+    // Fallback po nazwiskach (gdy PGN Broadcast nie ma tagów Team/Fed/Country)
+    const FED_SURNAMES = {
+      PL: [
+        'duda', 'wojtaszek', 'piorun', 'moroni', 'bartel', 'sadzikowski',
+        'kula', 'tomczak', 'malec', 'lomaszov', 'sliwicki', 'klekowski',
+        'suszko', 'zawadzka', 'maltsevskaya', 'kulon', 'kaczorowska',
+        'malicka', 'cyborowska', 'sliwicka', 'rudzinska', 'kiolbasa'
+      ]
+    };
 
     const params = new URLSearchParams(window.location.search);
     const paramUrl = params.get('url');
@@ -165,6 +178,14 @@
     window.addEventListener('error', (e) => setStatus('Błąd JS: ' + e.message + ' (linia ' + e.lineno + ')'));
     window.addEventListener('unhandledrejection', (e) => setStatus('Błąd Promise: ' + (e.reason?.message || e.reason)));
 
+    function normalizeName(name) {
+      return (name || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\u0142/gi, 'l')
+        .toLowerCase();
+    }
+
     function matchesCountry(val, targetCountry) {
       if (targetCountry === 'ALL') return true;
       if (!val) return false;
@@ -172,12 +193,27 @@
       return (ISO_TO_FIDE[targetCountry] || [targetCountry]).includes(upper);
     }
 
-    function matchesBroadcastPlayer(game, targetCountry) {
+    function matchesSurnameFallback(game, targetCountry) {
+      const surnames = FED_SURNAMES[targetCountry];
+      if (!surnames || surnames.length === 0) return false;
+      const w = normalizeName(game.whiteName);
+      const b = normalizeName(game.blackName);
+      return surnames.some(s => w.includes(s) || b.includes(s));
+    }
+
+    function matchesBroadcastPlayer(game, targetCountry, useFallback = false) {
       if (targetCountry === 'ALL') return true;
       if (matchesCountry(game.whiteFed, targetCountry) || matchesCountry(game.blackFed, targetCountry)) return true;
+
       const allowedIds = FED_FIDE_IDS[targetCountry];
       if (allowedIds && allowedIds.size > 0) {
-        return allowedIds.has((game.whiteFideId || '').trim()) || allowedIds.has((game.blackFideId || '').trim());
+        if (allowedIds.has((game.whiteFideId || '').trim()) || allowedIds.has((game.blackFideId || '').trim())) {
+          return true;
+        }
+      }
+
+      if (useFallback) {
+        return matchesSurnameFallback(game, targetCountry);
       }
       return false;
     }
@@ -287,6 +323,7 @@
       }
       setStatus('Pobieranie danych z Lichess...');
       let games = [];
+      let usedFallback = false;
 
       if (parsed.type === 'tournament' || parsed.type === 'swiss') {
         const endpoint = parsed.type === 'tournament'
@@ -315,21 +352,28 @@
         const allGames = parsePgnGames(await res.text());
         const hasAnyFed = allGames.some(g => g.whiteFed || g.blackFed);
         const hasAnyFideId = allGames.some(g => g.whiteFideId || g.blackFideId);
+
         if (targetCountry !== 'ALL' && !hasAnyFed && !hasAnyFideId) {
-          renderGames([]);
-          setStatus(`PGN rundy ${parsed.id} nie zawiera tagów kraju/federacji (pobrano ${allGames.length} partii). Wybierz "Wszyscy".`);
-          return;
-        }
-        games = allGames.filter(g => matchesBroadcastPlayer(g, targetCountry));
-        if (games.length === 0 && targetCountry !== 'ALL' && allGames.length > 0) {
-          renderGames([]);
-          setStatus(`Pobrano ${allGames.length} partii, ale brak dopasowań dla ${targetCountry}.`);
-          return;
+          usedFallback = true;
+          games = allGames.filter(g => matchesBroadcastPlayer(g, targetCountry, true));
+          if (games.length === 0) {
+            renderGames([]);
+            setStatus(`PGN rundy ${parsed.id} nie ma tagów kraju (${allGames.length} partii) i brak dopasowań z listy ${targetCountry}.`);
+            return;
+          }
+        } else {
+          games = allGames.filter(g => matchesBroadcastPlayer(g, targetCountry, false));
+          if (games.length === 0 && targetCountry !== 'ALL' && allGames.length > 0) {
+            renderGames([]);
+            setStatus(`Pobrano ${allGames.length} partii, ale brak dopasowań dla ${targetCountry}.`);
+            return;
+          }
         }
       }
 
       renderGames(games);
-      setStatus(`Załadowano ${games.length} partii (pokazano maks. 6). Auto-odświeżanie co 30s.`);
+      const suffix = usedFallback ? ' [tryb awaryjny: lista nazwisk, brak tagów kraju w PGN]' : '';
+      setStatus(`Załadowano ${games.length} partii (pokazano maks. 6)${suffix}. Auto-odświeżanie co 30s.`);
     }
 
     async function safeLoadGames() {
