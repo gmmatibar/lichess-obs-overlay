@@ -215,8 +215,13 @@
   </div>
 
   <script>
+    const REFRESH_INTERVAL_MS = 30000; // 30 sekund (bezpiecznie dla API Lichess)
+    const RATE_LIMIT_PAUSE_MS = 65000; // 65 sekund pauzy przy błędzie HTTP 429
+
     const userCountryCache = new Map();
     let refreshTimer = null;
+    let isLoading = false;
+    let backoffUntil = 0;
 
     // Mapowanie kodów ISO-2 na kody federacji FIDE używane w Broadcastach
     const ISO_TO_FIDE = {
@@ -274,7 +279,6 @@
           return { type: 'swiss', id: parts[1] };
         }
         if (parts[0] === 'broadcast' && parts.length >= 4) {
-          // Format: /broadcast/{tourSlug}/{roundSlug}/{roundId}
           return {
             type: 'broadcast',
             tourSlug: parts[1],
@@ -288,8 +292,32 @@
       }
     }
 
+    function handleRateLimit(res) {
+      if (res.status === 429) {
+        backoffUntil = Date.now() + RATE_LIMIT_PAUSE_MS;
+        throw new Error('Limit Lichess (HTTP 429). Pauza na ok. 65 s przed kolejną próbą.');
+      }
+    }
+
     async function fetchUserCountries(usernames) {
       const missing = [...new Set(usernames.filter(u => u && !userCountryCache.has(u.toLowerCase())))];
       if (missing.length === 0) return;
 
-      for (let i = 0; i < missing.length; i += 2
+      for (let i = 0; i < missing.length; i += 200) {
+        const chunk = missing.slice(i, i + 200);
+        try {
+          const res = await fetch('https://lichess.org/api/users', {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: chunk.join(',')
+          });
+          handleRateLimit(res);
+          if (!res.ok) continue;
+          const users = await res.json();
+          users.forEach(user => {
+            const flag = user.profile && user.profile.flag ? user.profile.flag.toUpperCase() : null;
+            userCountryCache.set(user.id.toLowerCase(), flag);
+          });
+          chunk.forEach(name => {
+            if (!userCountryCache.has(name.toLowerCase())) {
+              userCountryCache.
