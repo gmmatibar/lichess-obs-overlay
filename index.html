@@ -1,473 +1,473 @@
 <!DOCTYPE html>
 <html lang="pl">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Lichess OBS Overlay</title>
-  <style>
-    :root {
-      --gold: #d9b86c;
-      --gold-dim: rgba(217, 184, 108, 0.35);
-      --bg-panel: rgba(20, 20, 22, 0.92);
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-      background-color: transparent;
-      color: var(--gold);
-      overflow: hidden;
-    }
-    #controls {
-      background: var(--bg-panel);
-      border: 1px solid var(--gold);
-      border-radius: 8px;
-      padding: 16px;
-      margin: 16px;
-      max-width: 780px;
-      color: #eee;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-    }
-    #controls h2 { color: var(--gold); font-size: 18px; margin-bottom: 12px; }
-    .form-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-    textarea, input[type="text"], select {
-      background: #111;
-      border: 1px solid var(--gold-dim);
-      color: #fff;
-      padding: 8px 10px;
-      border-radius: 4px;
-      font-size: 14px;
-      outline: none;
-      font-family: inherit;
-    }
-    textarea { width: 100%; min-height: 76px; resize: vertical; }
-    input[type="text"] { flex: 1; min-width: 240px; }
-    textarea:focus, input[type="text"]:focus, select:focus { border-color: var(--gold); }
-    button {
-      background: var(--gold);
-      color: #111;
-      border: none;
-      padding: 8px 14px;
-      border-radius: 4px;
-      font-weight: bold;
-      cursor: pointer;
-      font-size: 14px;
-    }
-    button:hover { filter: brightness(1.08); }
-    button.secondary { background: transparent; color: var(--gold); border: 1px solid var(--gold); }
-    #status-msg { font-size: 12px; color: #ffd27d; margin-top: 6px; white-space: pre-wrap; }
-    #obs-url-box {
-      margin-top: 10px; padding: 8px; background: #000;
-      border: 1px dashed var(--gold-dim); font-size: 12px; word-break: break-all;
-      color: var(--gold); display: none;
-    }
-    #overlay-container { padding: 10px; display: inline-block; min-width: 520px; }
-    table {
-      width: 100%; border-collapse: collapse; background: transparent;
-      color: var(--gold); font-size: 18px; font-weight: 600;
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
-    }
-    th, td { border: 1.5px solid var(--gold); padding: 6px 12px; background: transparent; white-space: nowrap; }
-    th { font-size: 14px; text-transform: uppercase; letter-spacing: 0.8px; text-align: left; padding: 5px 12px; }
-    td.board-cell, th.board-cell { text-align: center; width: 44px; padding: 6px 4px; }
-    td.status-cell, th.status-cell { text-align: center; width: 78px; }
-    .live-dot {
-      display: inline-block; width: 10px; height: 10px; border-radius: 50%;
-      background-color: var(--gold); box-shadow: 0 0 8px var(--gold);
-      animation: pulse 1.3s infinite ease-in-out; vertical-align: middle;
-    }
-    @keyframes pulse {
-      0% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.25; transform: scale(0.75); }
-      100% { opacity: 1; transform: scale(1); }
-    }
-    .vs { opacity: 0.65; font-weight: 400; font-size: 15px; margin: 0 6px; }
-    body.obs-mode #controls { display: none !important; }
-  </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lichess OBS Overlay</title>
+  <style>
+    :root {
+      --gold: #d9b86c;
+      --gold-dim: rgba(217, 184, 108, 0.35);
+      --bg-panel: rgba(20, 20, 22, 0.92);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background-color: transparent;
+      color: var(--gold);
+      overflow: hidden;
+    }
+    #controls {
+      background: var(--bg-panel);
+      border: 1px solid var(--gold);
+      border-radius: 8px;
+      padding: 16px;
+      margin: 16px;
+      max-width: 780px;
+      color: #eee;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    }
+    #controls h2 { color: var(--gold); font-size: 18px; margin-bottom: 12px; }
+    .form-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    textarea, input[type="text"], select {
+      background: #111;
+      border: 1px solid var(--gold-dim);
+      color: #fff;
+      padding: 8px 10px;
+      border-radius: 4px;
+      font-size: 14px;
+      outline: none;
+      font-family: inherit;
+    }
+    textarea { width: 100%; min-height: 76px; resize: vertical; }
+    input[type="text"] { flex: 1; min-width: 240px; }
+    textarea:focus, input[type="text"]:focus, select:focus { border-color: var(--gold); }
+    button {
+      background: var(--gold);
+      color: #111;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 4px;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    button:hover { filter: brightness(1.08); }
+    button.secondary { background: transparent; color: var(--gold); border: 1px solid var(--gold); }
+    #status-msg { font-size: 12px; color: #ffd27d; margin-top: 6px; white-space: pre-wrap; }
+    #obs-url-box {
+      margin-top: 10px; padding: 8px; background: #000;
+      border: 1px dashed var(--gold-dim); font-size: 12px; word-break: break-all;
+      color: var(--gold); display: none;
+    }
+    #overlay-container { padding: 10px; display: inline-block; min-width: 520px; }
+    table {
+      width: 100%; border-collapse: collapse; background: transparent;
+      color: var(--gold); font-size: 18px; font-weight: 600;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+    }
+    th, td { border: 1.5px solid var(--gold); padding: 6px 12px; background: transparent; white-space: nowrap; }
+    th { font-size: 14px; text-transform: uppercase; letter-spacing: 0.8px; text-align: left; padding: 5px 12px; }
+    td.board-cell, th.board-cell { text-align: center; width: 44px; padding: 6px 4px; }
+    td.status-cell, th.status-cell { text-align: center; width: 78px; }
+    .live-dot {
+      display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+      background-color: var(--gold); box-shadow: 0 0 8px var(--gold);
+      animation: pulse 1.3s infinite ease-in-out; vertical-align: middle;
+    }
+    @keyframes pulse {
+      0% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.25; transform: scale(0.75); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    .vs { opacity: 0.65; font-weight: 400; font-size: 15px; margin: 0 6px; }
+    body.obs-mode #controls { display: none !important; }
+  </style>
 </head>
 <body>
-  <div id="controls">
-    <h2>Lichess → OBS Overlay (Transparentny)</h2>
-    <div class="form-row">
-      <textarea
-        id="lichess-urls"
-        placeholder="Wklej jeden lub kilka linków Lichess (po jednym w linii: Broadcast / Arena / Swiss)..."
-      ></textarea>
-    </div>
-    <div class="form-row">
-      <select id="mode-select" title="Tryb wyświetlania">
-        <option value="TOP6">Pierwsze 6 szachownic</option>
-        <option value="PL_MANUAL">6 szachownic Polaków (ręczna lista)</option>
-      </select>
-      <select id="board-mode-select" title="Źródło numeru szachownicy">
-        <option value="PGN">Numer z PGN (Board / Round)</option>
-        <option value="INDEX">Pozycja w źródle (1..N)</option>
-      </select>
-      <input
-        type="text"
-        id="names-input"
-        placeholder="Nazwiska Polaków (po przecinku, np. Duda, Wojtaszek, Kiolbasa)..."
-      />
-    </div>
-    <div class="form-row">
-      <button id="load-btn" type="button" onclick="startPolling()">Załaduj partie</button>
-      <button id="obs-btn" type="button" class="secondary" onclick="copyObsLink()">Kopiuj link dla OBS</button>
-    </div>
-    <div id="status-msg">Gotowe. Wklej link(i) i kliknij „Załaduj partie”.</div>
-    <div id="obs-url-box"></div>
-  </div>
+  <div id="controls">
+    <h2>Lichess → OBS Overlay (Transparentny)</h2>
+    <div class="form-row">
+      <textarea
+        id="lichess-urls"
+        placeholder="Wklej jeden lub kilka linków Lichess (po jednym w linii: Broadcast / Arena / Swiss)..."
+      ></textarea>
+    </div>
+    <div class="form-row">
+      <select id="mode-select" title="Tryb wyświetlania">
+        <option value="TOP6">Pierwsze 6 szachownic</option>
+        <option value="PL_MANUAL">6 szachownic Polaków (ręczna lista)</option>
+      </select>
+      <select id="board-mode-select" title="Źródło numeru szachownicy">
+        <option value="PGN">Numer z PGN (Board / Round)</option>
+        <option value="INDEX">Pozycja w źródle (1..N)</option>
+      </select>
+      <input
+        type="text"
+        id="names-input"
+        placeholder="Nazwiska Polaków (po przecinku, np. Duda, Wojtaszek, Kiolbasa)..."
+      />
+    </div>
+    <div class="form-row">
+      <button id="load-btn" type="button" onclick="startPolling()">Załaduj partie</button>
+      <button id="obs-btn" type="button" class="secondary" onclick="copyObsLink()">Kopiuj link dla OBS</button>
+    </div>
+    <div id="status-msg">Gotowe. Wklej link(i) i kliknij „Załaduj partie”.</div>
+    <div id="obs-url-box"></div>
+  </div>
 
-  <div id="overlay-container">
-    <table id="games-table">
-      <thead>
-        <tr>
-          <th class="board-cell"></th>
-          <th id="header-round">Runda</th>
-          <th class="status-cell">Wynik</th>
-        </tr>
-      </thead>
-      <tbody id="games-body">
-        <tr>
-          <td colspan="3" style="text-align:center; opacity:0.75; font-size:15px;">Oczekiwanie na link z Lichess...</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <div id="overlay-container">
+    <table id="games-table">
+      <thead>
+        <tr>
+          <th class="board-cell"></th>
+          <th id="header-round">Runda</th>
+          <th class="status-cell">Wynik</th>
+        </tr>
+      </thead>
+      <tbody id="games-body">
+        <tr>
+          <td colspan="3" style="text-align:center; opacity:0.75; font-size:15px;">Oczekiwanie na link z Lichess...</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 
-  <script>
-    const REFRESH_INTERVAL_MS = 45000;
-    const RATE_LIMIT_PAUSE_MS = 90000;
-    const CACHE_TTL_MS = 25000;
-    const INTER_REQUEST_DELAY_MS = 350;
+  <script>
+    const REFRESH_INTERVAL_MS = 45000;
+    const RATE_LIMIT_PAUSE_MS = 90000;
+    const CACHE_TTL_MS = 25000;
+    const INTER_REQUEST_DELAY_MS = 350;
 
-    let refreshTimer = null;
-    let isLoading = false;
-    let backoffUntil = 0;
-    let lastGoodRender = null;
-    const sourceCache = new Map();
+    let refreshTimer = null;
+    let isLoading = false;
+    let backoffUntil = 0;
+    let lastGoodRender = null;
+    const sourceCache = new Map();
 
-    const params = new URLSearchParams(window.location.search);
-    const paramUrls = params.get('urls') || params.get('url') || '';
-    const paramMode = params.get('mode') || 'TOP6';
-    const paramBoardMode = params.get('boardMode') || 'PGN';
-    const paramNames = params.get('names') || '';
-    const isObsMode = params.get('obs') === '1';
-    if (isObsMode) document.body.classList.add('obs-mode');
+    const params = new URLSearchParams(window.location.search);
+    const paramUrls = params.get('urls') || params.get('url') || '';
+    const paramMode = params.get('mode') || 'TOP6';
+    const paramBoardMode = params.get('boardMode') || 'PGN';
+    const paramNames = params.get('names') || '';
+    const isObsMode = params.get('obs') === '1';
+    if (isObsMode) document.body.classList.add('obs-mode');
 
-    const urlsInput = document.getElementById('lichess-urls');
-    const modeSelect = document.getElementById('mode-select');
-    const boardModeSelect = document.getElementById('board-mode-select');
-    const namesInput = document.getElementById('names-input');
-    const statusMsg = document.getElementById('status-msg');
-    const gamesBody = document.getElementById('games-body');
-    const headerRound = document.getElementById('header-round');
-    const obsUrlBox = document.getElementById('obs-url-box');
+    const urlsInput = document.getElementById('lichess-urls');
+    const modeSelect = document.getElementById('mode-select');
+    const boardModeSelect = document.getElementById('board-mode-select');
+    const namesInput = document.getElementById('names-input');
+    const statusMsg = document.getElementById('status-msg');
+    const gamesBody = document.getElementById('games-body');
+    const headerRound = document.getElementById('header-round');
+    const obsUrlBox = document.getElementById('obs-url-box');
 
-    if (paramUrls) urlsInput.value = paramUrls.replace(/\|/g, '\n');
-    if (paramMode === 'PL_MANUAL' || paramMode === 'TOP6') modeSelect.value = paramMode;
-    if (paramBoardMode === 'PGN' || paramBoardMode === 'INDEX') boardModeSelect.value = paramBoardMode;
-    if (paramNames) namesInput.value = paramNames;
+    if (paramUrls) urlsInput.value = paramUrls.replace(/\|/g, '\n');
+    if (paramMode === 'PL_MANUAL' || paramMode === 'TOP6') modeSelect.value = paramMode;
+    if (paramBoardMode === 'PGN' || paramBoardMode === 'INDEX') boardModeSelect.value = paramBoardMode;
+    if (paramNames) namesInput.value = paramNames;
 
-    function setStatus(msg) { if (statusMsg) statusMsg.textContent = msg; }
-    function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+    function setStatus(msg) { if (statusMsg) statusMsg.textContent = msg; }
+    function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 
-    window.addEventListener('error', (e) => setStatus('Błąd JS: ' + e.message + ' (linia ' + e.lineno + ')'));
-    window.addEventListener('unhandledrejection', (e) => setStatus('Błąd Promise: ' + (e.reason?.message || e.reason)));
+    window.addEventListener('error', (e) => setStatus('Błąd JS: ' + e.message + ' (linia ' + e.lineno + ')'));
+    window.addEventListener('unhandledrejection', (e) => setStatus('Błąd Promise: ' + (e.reason?.message || e.reason)));
 
-    function normalizeName(name) {
-      return (name || '')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/\u0142/gi, 'l')
-        .toLowerCase()
-        .trim();
-    }
+    function normalizeName(name) {
+      return (name || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\u0142/gi, 'l')
+        .toLowerCase()
+        .trim();
+    }
 
-    function getNamesList() {
-      return (namesInput.value || '')
-        .split(/[,;\n]+/)
-        .map(normalizeName)
-        .filter(Boolean);
-    }
+    function getNamesList() {
+      return (namesInput.value || '')
+        .split(/[,;\n]+/)
+        .map(normalizeName)
+        .filter(Boolean);
+    }
 
-    function parseUrlsList(rawText) {
-      return [...new Set(
-        (rawText || '')
-          .split(/[\s,]+/)
-          .map(s => s.trim())
-          .filter(Boolean)
-      )];
-    }
+    function parseUrlsList(rawText) {
+      return [...new Set(
+        (rawText || '')
+          .split(/[\s,]+/)
+          .map(s => s.trim())
+          .filter(Boolean)
+      )];
+    }
 
-    function extractRoundNumber(rawUrl, headers) {
-      const match = rawUrl.match(/round-(\d+)/i);
-      if (match) return match[1];
-      const roundStr = String(headers.Round || '').trim();
-      const dotMatch = roundStr.match(/^(\d+)/);
-      if (dotMatch) return dotMatch[1];
-      return '';
-    }
+    function extractRoundNumber(rawUrl, headers) {
+      const match = rawUrl.match(/round-(\d+)/i);
+      if (match) return match[1];
+      const roundStr = String(headers.Round || '').trim();
+      const dotMatch = roundStr.match(/^(\d+)/);
+      if (dotMatch) return dotMatch[1];
+      return '';
+    }
 
-    function extractBoardNumber(headers, fallbackGameIndex, isBoards31Plus) {
-      if (headers.Board && String(headers.Board).trim()) {
-        const bMatch = String(headers.Board).trim().match(/\d+/);
-        if (bMatch) return bMatch[0];
-      }
-      const roundStr = String(headers.Round || '').trim();
-      const dotMatch = roundStr.match(/\.(\d+)$/);
-      if (dotMatch) {
-        let boardNum = parseInt(dotMatch[1], 10);
-        return String(boardNum);
-      }
-      const baseIdx = fallbackGameIndex + 1;
-      return isBoards31Plus ? String(baseIdx + 30) : String(baseIdx);
-    }
+    function extractBoardNumber(headers, fallbackGameIndex, isBoards31Plus) {
+      if (headers.Board && String(headers.Board).trim()) {
+        const bMatch = String(headers.Board).trim().match(/\d+/);
+        if (bMatch) return bMatch[0];
+      }
+      const roundStr = String(headers.Round || '').trim();
+      const dotMatch = roundStr.match(/\.(\d+)$/);
+      if (dotMatch) {
+        let boardNum = parseInt(dotMatch[1], 10);
+        return String(boardNum);
+      }
+      const baseIdx = fallbackGameIndex + 1;
+      return isBoards31Plus ? String(baseIdx + 30) : String(baseIdx);
+    }
 
-    function parseLichessUrl(rawUrl) {
-      try {
-        const cleanUrl = rawUrl.trim().split('#')[0].split('?')[0];
-        const parts = new URL(cleanUrl).pathname.split('/').filter(Boolean);
-        const isBoards31Plus = rawUrl.toLowerCase().includes('boards-31');
-        if (parts[0] === 'tournament' && parts[1]) return { type: 'tournament', id: parts[1], isBoards31Plus };
-        if (parts[0] === 'swiss' && parts[1]) return { type: 'swiss', id: parts[1], isBoards31Plus };
-        if (parts[0] === 'broadcast' && parts.length >= 2) return { type: 'broadcast', id: parts[parts.length - 1], isBoards31Plus };
-        return null;
-      } catch {
-        return null;
-      }
-    }
+    function parseLichessUrl(rawUrl) {
+      try {
+        const cleanUrl = rawUrl.trim().split('#')[0].split('?')[0];
+        const parts = new URL(cleanUrl).pathname.split('/').filter(Boolean);
+        const isBoards31Plus = rawUrl.toLowerCase().includes('boards-31');
+        if (parts[0] === 'tournament' && parts[1]) return { type: 'tournament', id: parts[1], isBoards31Plus };
+        if (parts[0] === 'swiss' && parts[1]) return { type: 'swiss', id: parts[1], isBoards31Plus };
+        if (parts[0] === 'broadcast' && parts.length >= 2) return { type: 'broadcast', id: parts[parts.length - 1], isBoards31Plus };
+        return null;
+      } catch {
+        return null;
+      }
+    }
 
-    function handleRateLimit(res) {
-      if (res.status === 429) {
-        backoffUntil = Date.now() + RATE_LIMIT_PAUSE_MS;
-        throw new Error('Limit Lichess (HTTP 429). Pauza na ok. 90 s.');
-      }
-    }
+    function handleRateLimit(res) {
+      if (res.status === 429) {
+        backoffUntil = Date.now() + RATE_LIMIT_PAUSE_MS;
+        throw new Error('Limit Lichess (HTTP 429). Pauza na ok. 90 s.');
+      }
+    }
 
-    function parsePgnGames(pgnText, rawUrl, isBoards31Plus) {
-      const normalized = pgnText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-      const blocks = normalized.split(/(?=^\[Event\s)/m);
-      const games = [];
-      let gameIndex = 0;
+    function parsePgnGames(pgnText, rawUrl, isBoards31Plus) {
+      const normalized = pgnText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      const blocks = normalized.split(/(?=^\[Event\s)/m);
+      const games = [];
+      let gameIndex = 0;
 
-      for (const block of blocks) {
-        if (!block.trim()) continue;
-        const headers = {};
-        const headerRegex = /^\[(\w+)\s+"([^"]*)"\]/gm;
-        let match;
-        while ((match = headerRegex.exec(block)) !== null) headers[match[1]] = match[2];
-        if (!headers.White && !headers.Black) continue;
+      for (const block of blocks) {
+        if (!block.trim()) continue;
+        const headers = {};
+        const headerRegex = /^\[(\w+)\s+"([^"]*)"\]/gm;
+        let match;
+        while ((match = headerRegex.exec(block)) !== null) headers[match[1]] = match[2];
+        if (!headers.White && !headers.Black) continue;
 
-        const res = headers.Result || '*';
-        let resultHtml = '<span class="live-dot" title="Partia trwa"></span>';
-        if (res === '1-0') resultHtml = '1-0';
-        else if (res === '0-1') resultHtml = '0-1';
-        else if (res === '1/2-1/2' || res === '½-½') resultHtml = '1/2';
+        const res = headers.Result || '*';
+        let resultHtml = '<span class="live-dot" title="Partia trwa"></span>';
+        if (res === '1-0') resultHtml = '1-0';
+        else if (res === '0-1') resultHtml = '0-1';
+        else if (res === '1/2-1/2' || res === '½-½') resultHtml = '1/2';
 
-        const whitePts = headers.WhiteTitle ? '' : (headers.WhitePoints ? ` [${headers.WhitePoints}]` : '');
-        const blackPts = headers.BlackTitle ? '' : (headers.BlackPoints ? ` [${headers.BlackPoints}]` : '');
+        const whitePts = headers.WhiteTitle ? '' : (headers.WhitePoints ? ` [${headers.WhitePoints}]` : '');
+        const blackPts = headers.BlackTitle ? '' : (headers.BlackPoints ? ` [${headers.BlackPoints}]` : '');
 
-        games.push({
-          pgnBoard: extractBoardNumber(headers, gameIndex, isBoards31Plus),
-          indexBoard: isBoards31Plus ? String(gameIndex + 31) : String(gameIndex + 1),
-          rawRound: extractRoundNumber(rawUrl, headers),
-          whiteName: (headers.White || 'Białe') + whitePts,
-          blackName: (headers.Black || 'Czarne') + blackPts,
-          resultHtml
-        });
-        gameIndex++;
-      }
+        games.push({
+          pgnBoard: extractBoardNumber(headers, gameIndex, isBoards31Plus),
+          indexBoard: isBoards31Plus ? String(gameIndex + 31) : String(gameIndex + 1),
+          rawRound: extractRoundNumber(rawUrl, headers),
+          whiteName: (headers.White || 'Białe') + whitePts,
+          blackName: (headers.Black || 'Czarne') + blackPts,
+          resultHtml
+        });
+        gameIndex++;
+      }
 
-      return games;
-    }
+      return games;
+    }
 
-    function formatResult(game) {
-      if (!game.winner && !['draw', 'stalemate', 'timeout'].includes(game.status)) {
-        if (['started', 'created'].includes(game.status) || !game.status) {
-          return '<span class="live-dot" title="Partia trwa"></span>';
-        }
-      }
-      if (game.winner === 'white') return '1-0';
-      if (game.winner === 'black') return '0-1';
-      if (['draw', 'stalemate', 'insufficientMaterialClaim'].includes(game.status)) return '1/2';
-      return '<span class="live-dot" title="Partia trwa"></span>';
-    }
+    function formatResult(game) {
+      if (!game.winner && !['draw', 'stalemate', 'timeout'].includes(game.status)) {
+        if (['started', 'created'].includes(game.status) || !game.status) {
+          return '<span class="live-dot" title="Partia trwa"></span>';
+        }
+      }
+      if (game.winner === 'white') return '1-0';
+      if (game.winner === 'black') return '0-1';
+      if (['draw', 'stalemate', 'insufficientMaterialClaim'].includes(game.status)) return '1/2';
+      return '<span class="live-dot" title="Partia trwa"></span>';
+    }
 
-    function renderGames(games, boardMode, activeRounds) {
-      if (headerRound) {
-        headerRound.textContent = activeRounds.size > 0 ? `Runda ${[...activeRounds].join(', ')}` : 'Runda';
-      }
+    function renderGames(games, boardMode, activeRounds) {
+      if (headerRound) {
+        headerRound.textContent = activeRounds.size > 0 ? `Runda ${[...activeRounds].join(', ')}` : 'Runda';
+      }
 
-      if (!games || games.length === 0) {
-        gamesBody.innerHTML = '<tr><td colspan="3" style="text-align:center; font-size:15px;">Brak dopasowanych partii.</td></tr>';
-        return;
-      }
-      const rows = games.slice(0, 6).map(g => {
-        const boardVal = boardMode === 'INDEX' ? g.indexBoard : g.pgnBoard;
-        return `
-          <tr>
-            <td class="board-cell">${boardVal}</td>
-            <td>${g.whiteName}<span class="vs">vs</span>${g.blackName}</td>
-            <td class="status-cell">${g.resultHtml}</td>
-          </tr>
-        `;
-      }).join('');
-      gamesBody.innerHTML = rows;
-      lastGoodRender = rows;
-    }
+      if (!games || games.length === 0) {
+        gamesBody.innerHTML = '<tr><td colspan="3" style="text-align:center; font-size:15px;">Brak dopasowanych partii.</td></tr>';
+        return;
+      }
+      const rows = games.slice(0, 6).map(g => {
+        const boardVal = boardMode === 'INDEX' ? g.indexBoard : g.pgnBoard;
+        return `
+          <tr>
+            <td class="board-cell">${boardVal}</td>
+            <td>${g.whiteName}<span class="vs">vs</span>${g.blackName}</td>
+            <td class="status-cell">${g.resultHtml}</td>
+          </tr>
+        `;
+      }).join('');
+      gamesBody.innerHTML = rows;
+      lastGoodRender = rows;
+    }
 
-    async function fetchSingleSource(parsed, sourceIndex, rawUrl, forceFresh = false) {
-      const cacheKey = `${parsed.type}:${parsed.id}`;
-      const cached = sourceCache.get(cacheKey);
-      if (!forceFresh && cached && (Date.now() - cached.ts) < CACHE_TTL_MS) {
-        return cached.games.map(g => ({ ...g, sourceIndex }));
-      }
+    async function fetchSingleSource(parsed, sourceIndex, rawUrl, forceFresh = false) {
+      const cacheKey = `${parsed.type}:${parsed.id}`;
+      const cached = sourceCache.get(cacheKey);
+      if (!forceFresh && cached && (Date.now() - cached.ts) < CACHE_TTL_MS) {
+        return cached.games.map(g => ({ ...g, sourceIndex }));
+      }
 
-      let games = [];
-      if (parsed.type === 'tournament' || parsed.type === 'swiss') {
-        const endpoint = parsed.type === 'tournament'
-          ? `https://lichess.org/api/tournament/${parsed.id}/games?pgnInJson=false&moves=false`
-          : `https://lichess.org/api/swiss/${parsed.id}/games?pgnInJson=false&moves=false`;
-        const res = await fetch(endpoint, { headers: { 'Accept': 'application/x-ndjson' } });
-        handleRateLimit(res);
-        if (!res.ok) throw new Error(`API ${parsed.id} (HTTP ${res.status})`);
-        const rawGames = (await res.text()).trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
+      let games = [];
+      if (parsed.type === 'tournament' || parsed.type === 'swiss') {
+        const endpoint = parsed.type === 'tournament'
+          ? `https://lichess.org/api/tournament/${parsed.id}/games?pgnInJson=false&moves=false`
+          : `https://lichess.org/api/swiss/${parsed.id}/games?pgnInJson=false&moves=false`;
+        const res = await fetch(endpoint, { headers: { 'Accept': 'application/x-ndjson' } });
+        handleRateLimit(res);
+        if (!res.ok) throw new Error(`API ${parsed.id} (HTTP ${res.status})`);
+        const rawGames = (await res.text()).trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
 
-        games = rawGames.map((g, idx) => ({
-          pgnBoard: String(idx + 1),
-          indexBoard: String(idx + 1),
-          rawRound: '',
-          whiteName: g.players?.white?.user?.name || 'Białe',
-          blackName: g.players?.black?.user?.name || 'Czarne',
-          resultHtml: formatResult(g)
-        }));
-      } else {
-        const res = await fetch(`https://lichess.org/api/broadcast/round/${parsed.id}.pgn`);
-        handleRateLimit(res);
-        if (!res.ok) throw new Error(`PGN ${parsed.id} (HTTP ${res.status})`);
-        games = parsePgnGames(await res.text(), rawUrl, parsed.isBoards31Plus);
-      }
+        games = rawGames.map((g, idx) => ({
+          pgnBoard: String(idx + 1),
+          indexBoard: String(idx + 1),
+          rawRound: '',
+          whiteName: g.players?.white?.user?.name || 'Białe',
+          blackName: g.players?.black?.user?.name || 'Czarne',
+          resultHtml: formatResult(g)
+        }));
+      } else {
+        const res = await fetch(`https://lichess.org/api/broadcast/round/${parsed.id}.pgn`);
+        handleRateLimit(res);
+        if (!res.ok) throw new Error(`PGN ${parsed.id} (HTTP ${res.status})`);
+        games = parsePgnGames(await res.text(), rawUrl, parsed.isBoards31Plus);
+      }
 
-      sourceCache.set(cacheKey, { ts: Date.now(), games });
-      return games.map(g => ({ ...g, sourceIndex }));
-    }
+      sourceCache.set(cacheKey, { ts: Date.now(), games });
+      return games.map(g => ({ ...g, sourceIndex }));
+    }
 
-    async function loadGames(forceFresh = false) {
-      const rawUrls = parseUrlsList(urlsInput.value);
-      const mode = modeSelect.value;
-      const boardMode = boardModeSelect.value;
-      const names = getNamesList();
+    async function loadGames(forceFresh = false) {
+      const rawUrls = parseUrlsList(urlsInput.value);
+      const mode = modeSelect.value;
+      const boardMode = boardModeSelect.value;
+      const names = getNamesList();
 
-      if (rawUrls.length === 0) {
-        setStatus('Wklej co najmniej jeden link do rundy Broadcast, turnieju Arena lub Swiss.');
-        return;
-      }
+      if (rawUrls.length === 0) {
+        setStatus('Wklej co najmniej jeden link do rundy Broadcast, turnieju Arena lub Swiss.');
+        return;
+      }
 
-      const valid = rawUrls.map(u => {
-        const parsed = parseLichessUrl(u);
-        return parsed ? { parsed, raw: u } : null;
-      }).filter(Boolean);
+      const valid = rawUrls.map(u => {
+        const parsed = parseLichessUrl(u);
+        return parsed ? { parsed, raw: u } : null;
+      }).filter(Boolean);
 
-      if (valid.length === 0) {
-        setStatus('Nie rozpoznano żadnego poprawnego linku Lichess.');
-        return;
-      }
+      if (valid.length === 0) {
+        setStatus('Nie rozpoznano żadnego poprawnego linku Lichess.');
+        return;
+      }
 
-      if (mode === 'PL_MANUAL' && names.length === 0) {
-        renderGames([], boardMode, new Set());
-        setStatus('Wpisz nazwiska Polaków w polu obok (oddzielone przecinkiem).');
-        return;
-      }
+      if (mode === 'PL_MANUAL' && names.length === 0) {
+        renderGames([], boardMode, new Set());
+        setStatus('Wpisz nazwiska Polaków w polu obok (oddzielone przecinkiem).');
+        return;
+      }
 
-      setStatus(`Pobieranie danych z ${valid.length} źródła/źródeł...`);
-      const collected = [];
-      const sourceCounts = [];
-      const errors = [];
-      const activeRounds = new Set();
+      setStatus(`Pobieranie danych z ${valid.length} źródła/źródeł...`);
+      const collected = [];
+      const sourceCounts = [];
+      const errors = [];
+      const activeRounds = new Set();
 
-      for (let i = 0; i < valid.length; i++) {
-        if (i > 0) await sleep(INTER_REQUEST_DELAY_MS);
-        try {
-          const games = await fetchSingleSource(valid[i].parsed, i, valid[i].raw, forceFresh);
-          sourceCounts.push(`#${i + 1}:${games.length}`);
-          games.forEach(g => {
-            if (g.rawRound) activeRounds.add(g.rawRound);
-            collected.push(g);
-          });
-        } catch (err) {
-          sourceCounts.push(`#${i + 1}:ERR`);
-          errors.push(err.message);
-          if (err.message.includes('429')) break;
-        }
-      }
+      for (let i = 0; i < valid.length; i++) {
+        if (i > 0) await sleep(INTER_REQUEST_DELAY_MS);
+        try {
+          const games = await fetchSingleSource(valid[i].parsed, i, valid[i].raw, forceFresh);
+          sourceCounts.push(`#${i + 1}:${games.length}`);
+          games.forEach(g => {
+            if (g.rawRound) activeRounds.add(g.rawRound);
+            collected.push(g);
+          });
+        } catch (err) {
+          sourceCounts.push(`#${i + 1}:ERR`);
+          errors.push(err.message);
+          if (err.message.includes('429')) break;
+        }
+      }
 
-      const filtered = mode === 'PL_MANUAL'
-        ? collected.filter(g => {
-            const w = normalizeName(g.whiteName);
-            const b = normalizeName(g.blackName);
-            return names.some(n => w.includes(n) || b.includes(n));
-          })
-        : collected;
+      const filtered = mode === 'PL_MANUAL'
+        ? collected.filter(g => {
+            const w = normalizeName(g.whiteName);
+            const b = normalizeName(g.blackName);
+            return names.some(n => w.includes(n) || b.includes(n));
+          })
+        : collected;
 
-      if (collected.length === 0 && errors.length > 0 && lastGoodRender) {
-        gamesBody.innerHTML = lastGoodRender;
-      } else {
-        renderGames(filtered, boardMode, activeRounds);
-      }
+      if (collected.length === 0 && errors.length > 0 && lastGoodRender) {
+        gamesBody.innerHTML = lastGoodRender;
+      } else {
+        renderGames(filtered, boardMode, activeRounds);
+      }
 
-      const errNote = errors.length ? ` | ${errors.join(', ')}` : '';
-      const modeLabel = mode === 'PL_MANUAL' ? 'lista Polaków' : 'pierwsze 6';
-      const sampleBoards = filtered.slice(0, 6).map(g => `#${g.sourceIndex + 1}:${g.pgnBoard}(R${g.rawRound || '-'})`).join(' ');
-      setStatus(
-        `Tryb: ${modeLabel}. Rundy: ${[...activeRounds].join(', ') || '-'}. Dopasowano ${filtered.length} z ${collected.length} [${sampleBoards}]${errNote}.`
-      );
-    }
+      const errNote = errors.length ? ` | ${errors.join(', ')}` : '';
+      const modeLabel = mode === 'PL_MANUAL' ? 'lista Polaków' : 'pierwsze 6';
+      const sampleBoards = filtered.slice(0, 6).map(g => `#${g.sourceIndex + 1}:${g.pgnBoard}(R${g.rawRound || '-'})`).join(' ');
+      setStatus(
+        `Tryb: ${modeLabel}. Rundy: ${[...activeRounds].join(', ') || '-'}. Dopasowano ${filtered.length} z ${collected.length} [${sampleBoards}]${errNote}.`
+      );
+    }
 
-    async function safeLoadGames(forceFresh = false) {
-      const now = Date.now();
-      if (isLoading || now < backoffUntil) {
-        if (now < backoffUntil) {
-          const secs = Math.ceil((backoffUntil - now) / 1000);
-          setStatus(`Pauza po limicie Lichess (429). Za ok. ${secs}s...`);
-        }
-        return;
-      }
-      isLoading = true;
-      try { await loadGames(forceFresh); }
-      catch (err) { setStatus('Błąd: ' + err.message); }
-      finally { isLoading = false; }
-    }
+    async function safeLoadGames(forceFresh = false) {
+      const now = Date.now();
+      if (isLoading || now < backoffUntil) {
+        if (now < backoffUntil) {
+          const secs = Math.ceil((backoffUntil - now) / 1000);
+          setStatus(`Pauza po limicie Lichess (429). Za ok. ${secs}s...`);
+        }
+        return;
+      }
+      isLoading = true;
+      try { await loadGames(forceFresh); }
+      catch (err) { setStatus('Błąd: ' + err.message); }
+      finally { isLoading = false; }
+    }
 
-    function startPolling() {
-      const forceFresh = (Date.now() - (sourceCache.values().next().value?.ts || 0)) > CACHE_TTL_MS;
-      safeLoadGames(forceFresh);
-      if (refreshTimer) clearInterval(refreshTimer);
-      refreshTimer = setInterval(() => safeLoadGames(false), REFRESH_INTERVAL_MS);
-    }
+    function startPolling() {
+      const forceFresh = (Date.now() - (sourceCache.values().next().value?.ts || 0)) > CACHE_TTL_MS;
+      safeLoadGames(forceFresh);
+      if (refreshTimer) clearInterval(refreshTimer);
+      refreshTimer = setInterval(() => safeLoadGames(false), REFRESH_INTERVAL_MS);
+    }
 
-    function copyObsLink() {
-      const rawUrls = parseUrlsList(urlsInput.value);
-      if (rawUrls.length === 0) {
-        setStatus('Najpierw wklej link(i) do turnieju Lichess!');
-        return;
-      }
-      const names = (namesInput.value || '').trim();
-      const base = `${window.location.origin}${window.location.pathname}`;
-      const obsUrl =
-        `${base}?obs=1&mode=${encodeURIComponent(modeSelect.value)}` +
-        `&boardMode=${encodeURIComponent(boardModeSelect.value)}` +
-        `&urls=${encodeURIComponent(rawUrls.join('|'))}` +
-        (names ? `&names=${encodeURIComponent(names)}` : '');
+    function copyObsLink() {
+      const rawUrls = parseUrlsList(urlsInput.value);
+      if (rawUrls.length === 0) {
+        setStatus('Najpierw wklej link(i) do turnieju Lichess!');
+        return;
+      }
+      const names = (namesInput.value || '').trim();
+      const base = `${window.location.origin}${window.location.pathname}`;
+      const obsUrl =
+        `${base}?obs=1&mode=${encodeURIComponent(modeSelect.value)}` +
+        `&boardMode=${encodeURIComponent(boardModeSelect.value)}` +
+        `&urls=${encodeURIComponent(rawUrls.join('|'))}` +
+        (names ? `&names=${encodeURIComponent(names)}` : '');
 
-      obsUrlBox.style.display = 'block';
-      obsUrlBox.textContent = obsUrl;
-      navigator.clipboard?.writeText(obsUrl).catch(() => {});
-      setStatus('Skopiowano link do OBS.');
-    }
+      obsUrlBox.style.display = 'block';
+      obsUrlBox.textContent = obsUrl;
+      navigator.clipboard?.writeText(obsUrl).catch(() => {});
+      setStatus('Skopiowano link do OBS.');
+    }
 
-    if (isObsMode && paramUrls) {
-      safeLoadGames(false);
-      refreshTimer = setInterval(() => safeLoadGames(false), REFRESH_INTERVAL_MS);
-    }
-  </script>
+    if (isObsMode && paramUrls) {
+      safeLoadGames(false);
+      refreshTimer = setInterval(() => safeLoadGames(false), REFRESH_INTERVAL_MS);
+    }
+  </script>
 </body>
 </html>
