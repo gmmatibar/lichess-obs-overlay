@@ -123,7 +123,7 @@
       </thead>
       <tbody id="games-body">
         <tr>
-          <td colspan="3" style="text-align:center; opacity:0.75; font-size:15px;">Matibar coś zepsuł, trwa naprawianie...</td>
+          <td colspan="3" style="text-align:center; opacity:0.75; font-size:15px;">Oczekiwanie na link z Lichess...</td>
         </tr>
       </tbody>
     </table>
@@ -185,14 +185,17 @@
       )];
     }
 
-    function extractBoardNumber(headers, fallbackIdx) {
-      if (headers.Board && String(headers.Board).trim()) return String(headers.Board).trim();
+    function extractBoardNumber(headers, fallbackGameIndex) {
+      if (headers.Board && String(headers.Board).trim()) {
+        const bMatch = String(headers.Board).trim().match(/\d+/);
+        if (bMatch) return bMatch[0];
+      }
       const roundStr = String(headers.Round || '').trim();
       const dotMatch = roundStr.match(/\.(\d+)$/);
       if (dotMatch) return dotMatch[1];
       const numMatch = roundStr.match(/^(\d+)$/);
       if (numMatch) return numMatch[1];
-      return String(fallbackIdx + 1);
+      return String(fallbackGameIndex + 1);
     }
 
     function parseLichessUrl(rawUrl) {
@@ -219,14 +222,15 @@
       const normalized = pgnText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
       const blocks = normalized.split(/(?=^\[Event\s)/m);
       const games = [];
+      let gameIndex = 0;
 
-      blocks.forEach((block, idx) => {
-        if (!block.trim()) return;
+      for (const block of blocks) {
+        if (!block.trim()) continue;
         const headers = {};
         const headerRegex = /^\[(\w+)\s+"([^"]*)"\]/gm;
         let match;
         while ((match = headerRegex.exec(block)) !== null) headers[match[1]] = match[2];
-        if (!headers.White && !headers.Black) return;
+        if (!headers.White && !headers.Black) continue;
 
         const res = headers.Result || '*';
         let resultHtml = '<span class="live-dot" title="Partia trwa"></span>';
@@ -235,12 +239,14 @@
         else if (res === '1/2-1/2' || res === '½-½') resultHtml = '1/2';
 
         games.push({
-          board: extractBoardNumber(headers, idx),
+          board: extractBoardNumber(headers, gameIndex),
+          rawRound: headers.Round || '',
           whiteName: headers.White || 'Białe',
           blackName: headers.Black || 'Czarne',
           resultHtml
         });
-      });
+        gameIndex++;
+      }
 
       return games;
     }
@@ -271,7 +277,7 @@
       `).join('');
     }
 
-    async function fetchSingleSource(parsed) {
+    async function fetchSingleSource(parsed, sourceIndex) {
       if (parsed.type === 'tournament' || parsed.type === 'swiss') {
         const endpoint = parsed.type === 'tournament'
           ? `https://lichess.org/api/tournament/${parsed.id}/games?pgnInJson=false&moves=false`
@@ -283,6 +289,7 @@
 
         return rawGames.map((g, idx) => ({
           board: String(idx + 1),
+          sourceIndex,
           whiteName: g.players?.white?.user?.name || 'Białe',
           blackName: g.players?.black?.user?.name || 'Czarne',
           resultHtml: formatResult(g)
@@ -292,7 +299,7 @@
       const res = await fetch(`https://lichess.org/api/broadcast/round/${parsed.id}.pgn`, { cache: 'no-store' });
       handleRateLimit(res);
       if (!res.ok) throw new Error(`PGN ${parsed.id} (HTTP ${res.status})`);
-      return parsePgnGames(await res.text());
+      return parsePgnGames(await res.text()).map(g => ({ ...g, sourceIndex }));
     }
 
     async function loadGames() {
@@ -321,9 +328,9 @@
       const collected = [];
       const errors = [];
 
-      for (const parsed of valid) {
+      for (let i = 0; i < valid.length; i++) {
         try {
-          const games = await fetchSingleSource(parsed);
+          const games = await fetchSingleSource(valid[i], i);
           collected.push(...games);
         } catch (err) {
           errors.push(err.message);
@@ -342,8 +349,9 @@
       renderGames(filtered);
       const errNote = errors.length ? ` | Błędy: ${errors.join(', ')}` : '';
       const modeLabel = mode === 'PL_MANUAL' ? 'lista Polaków' : 'pierwsze 6';
+      const sampleBoards = filtered.slice(0, 3).map(g => `#${g.sourceIndex + 1}:${g.board}(${g.rawRound || '-'})`).join(' ');
       setStatus(
-        `Tryb: ${modeLabel}. Dopasowano ${filtered.length} z ${collected.length} partii (pokazano maks. 6)${errNote}.`
+        `Tryb: ${modeLabel}. Dopasowano ${filtered.length} z ${collected.length} partii (pokazano maks. 6) [${sampleBoards}]${errNote}.`
       );
     }
 
