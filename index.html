@@ -98,6 +98,10 @@
         <option value="TOP6">Pierwsze 6 szachownic</option>
         <option value="PL_MANUAL">6 szachownic Polaków (ręczna lista)</option>
       </select>
+      <select id="board-mode-select" title="Źródło numeru szachownicy">
+        <option value="PGN">Numer z PGN (Board / Round)</option>
+        <option value="INDEX">Pozycja w źródle (1..N)</option>
+      </select>
       <input
         type="text"
         id="names-input"
@@ -140,12 +144,14 @@
     const params = new URLSearchParams(window.location.search);
     const paramUrls = params.get('urls') || params.get('url') || '';
     const paramMode = params.get('mode') || 'TOP6';
+    const paramBoardMode = params.get('boardMode') || 'PGN';
     const paramNames = params.get('names') || '';
     const isObsMode = params.get('obs') === '1';
     if (isObsMode) document.body.classList.add('obs-mode');
 
     const urlsInput = document.getElementById('lichess-urls');
     const modeSelect = document.getElementById('mode-select');
+    const boardModeSelect = document.getElementById('board-mode-select');
     const namesInput = document.getElementById('names-input');
     const statusMsg = document.getElementById('status-msg');
     const gamesBody = document.getElementById('games-body');
@@ -153,6 +159,7 @@
 
     if (paramUrls) urlsInput.value = paramUrls.replace(/\|/g, '\n');
     if (paramMode === 'PL_MANUAL' || paramMode === 'TOP6') modeSelect.value = paramMode;
+    if (paramBoardMode === 'PGN' || paramBoardMode === 'INDEX') boardModeSelect.value = paramBoardMode;
     if (paramNames) namesInput.value = paramNames;
 
     function setStatus(msg) { if (statusMsg) statusMsg.textContent = msg; }
@@ -239,7 +246,8 @@
         else if (res === '1/2-1/2' || res === '½-½') resultHtml = '1/2';
 
         games.push({
-          board: extractBoardNumber(headers, gameIndex),
+          pgnBoard: extractBoardNumber(headers, gameIndex),
+          indexBoard: String(gameIndex + 1),
           rawRound: headers.Round || '',
           whiteName: headers.White || 'Białe',
           blackName: headers.Black || 'Czarne',
@@ -263,18 +271,21 @@
       return '<span class="live-dot" title="Partia trwa"></span>';
     }
 
-    function renderGames(games) {
+    function renderGames(games, boardMode) {
       if (!games || games.length === 0) {
         gamesBody.innerHTML = '<tr><td colspan="3" style="text-align:center; font-size:15px;">Brak dopasowanych partii.</td></tr>';
         return;
       }
-      gamesBody.innerHTML = games.slice(0, 6).map(g => `
-        <tr>
-          <td class="board-cell">${g.board}</td>
-          <td>${g.whiteName}<span class="vs">vs</span>${g.blackName}</td>
-          <td class="status-cell">${g.resultHtml}</td>
-        </tr>
-      `).join('');
+      gamesBody.innerHTML = games.slice(0, 6).map(g => {
+        const boardVal = boardMode === 'INDEX' ? g.indexBoard : g.pgnBoard;
+        return `
+          <tr>
+            <td class="board-cell">${boardVal}</td>
+            <td>${g.whiteName}<span class="vs">vs</span>${g.blackName}</td>
+            <td class="status-cell">${g.resultHtml}</td>
+          </tr>
+        `;
+      }).join('');
     }
 
     async function fetchSingleSource(parsed, sourceIndex) {
@@ -288,7 +299,9 @@
         const rawGames = (await res.text()).trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
 
         return rawGames.map((g, idx) => ({
-          board: String(idx + 1),
+          pgnBoard: String(idx + 1),
+          indexBoard: String(idx + 1),
+          rawRound: '',
           sourceIndex,
           whiteName: g.players?.white?.user?.name || 'Białe',
           blackName: g.players?.black?.user?.name || 'Czarne',
@@ -305,6 +318,7 @@
     async function loadGames() {
       const rawUrls = parseUrlsList(urlsInput.value);
       const mode = modeSelect.value;
+      const boardMode = boardModeSelect.value;
       const names = getNamesList();
 
       if (rawUrls.length === 0) {
@@ -319,20 +333,23 @@
       }
 
       if (mode === 'PL_MANUAL' && names.length === 0) {
-        renderGames([]);
+        renderGames([], boardMode);
         setStatus('Wpisz nazwiska Polaków w polu obok (oddzielone przecinkiem).');
         return;
       }
 
       setStatus(`Pobieranie danych z ${valid.length} źródła/źródeł...`);
       const collected = [];
+      const sourceCounts = [];
       const errors = [];
 
       for (let i = 0; i < valid.length; i++) {
         try {
           const games = await fetchSingleSource(valid[i], i);
+          sourceCounts.push(`#${i + 1}:${games.length}`);
           collected.push(...games);
         } catch (err) {
+          sourceCounts.push(`#${i + 1}:ERR`);
           errors.push(err.message);
           if (err.message.includes('429')) break;
         }
@@ -346,12 +363,12 @@
           })
         : collected;
 
-      renderGames(filtered);
+      renderGames(filtered, boardMode);
       const errNote = errors.length ? ` | Błędy: ${errors.join(', ')}` : '';
       const modeLabel = mode === 'PL_MANUAL' ? 'lista Polaków' : 'pierwsze 6';
-      const sampleBoards = filtered.slice(0, 3).map(g => `#${g.sourceIndex + 1}:${g.board}(${g.rawRound || '-'})`).join(' ');
+      const sampleBoards = filtered.slice(0, 6).map(g => `#${g.sourceIndex + 1}:${g.pgnBoard}(${g.rawRound || '-'})`).join(' ');
       setStatus(
-        `Tryb: ${modeLabel}. Dopasowano ${filtered.length} z ${collected.length} partii (pokazano maks. 6) [${sampleBoards}]${errNote}.`
+        `Tryb: ${modeLabel}. Źródła [${sourceCounts.join(', ')}]. Dopasowano ${filtered.length} z ${collected.length} [${sampleBoards}]${errNote}.`
       );
     }
 
@@ -385,6 +402,7 @@
       const base = `${window.location.origin}${window.location.pathname}`;
       const obsUrl =
         `${base}?obs=1&mode=${encodeURIComponent(modeSelect.value)}` +
+        `&boardMode=${encodeURIComponent(boardModeSelect.value)}` +
         `&urls=${encodeURIComponent(rawUrls.join('|'))}` +
         (names ? `&names=${encodeURIComponent(names)}` : '');
 
