@@ -134,12 +134,16 @@
   </div>
 
   <script>
-    const REFRESH_INTERVAL_MS = 30000;
-    const RATE_LIMIT_PAUSE_MS = 65000;
+    const REFRESH_INTERVAL_MS = 45000;
+    const RATE_LIMIT_PAUSE_MS = 90000;
+    const CACHE_TTL_MS = 25000;
+    const INTER_REQUEST_DELAY_MS = 350;
 
     let refreshTimer = null;
     let isLoading = false;
     let backoffUntil = 0;
+    let lastGoodRender = null;
+    const sourceCache = new Map();
 
     const params = new URLSearchParams(window.location.search);
     const paramUrls = params.get('urls') || params.get('url') || '';
@@ -163,6 +167,7 @@
     if (paramNames) namesInput.value = paramNames;
 
     function setStatus(msg) { if (statusMsg) statusMsg.textContent = msg; }
+    function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 
     window.addEventListener('error', (e) => setStatus('Błąd JS: ' + e.message + ' (linia ' + e.lineno + ')'));
     window.addEventListener('unhandledrejection', (e) => setStatus('Błąd Promise: ' + (e.reason?.message || e.reason)));
@@ -221,7 +226,7 @@
     function handleRateLimit(res) {
       if (res.status === 429) {
         backoffUntil = Date.now() + RATE_LIMIT_PAUSE_MS;
-        throw new Error('Limit Lichess (HTTP 429). Pauza na ok. 65 s.');
+        throw new Error('Limit Lichess (HTTP 429). Pauza na ok. 90 s.');
       }
     }
 
@@ -276,7 +281,7 @@
         gamesBody.innerHTML = '<tr><td colspan="3" style="text-align:center; font-size:15px;">Brak dopasowanych partii.</td></tr>';
         return;
       }
-      gamesBody.innerHTML = games.slice(0, 6).map(g => {
+      const rows = games.slice(0, 6).map(g => {
         const boardVal = boardMode === 'INDEX' ? g.indexBoard : g.pgnBoard;
         return `
           <tr>
@@ -286,36 +291,47 @@
           </tr>
         `;
       }).join('');
+      gamesBody.innerHTML = rows;
+      lastGoodRender = rows;
     }
 
-    async function fetchSingleSource(parsed, sourceIndex) {
+    async function fetchSingleSource(parsed, sourceIndex, forceFresh = false) {
+      const cacheKey = `${parsed.type}:${parsed.id}`;
+      const cached = sourceCache.get(cacheKey);
+      if (!forceFresh && cached && (Date.now() - cached.ts) < CACHE_TTL_MS) {
+        return cached.games.map(g => ({ ...g, sourceIndex }));
+      }
+
+      let games = [];
       if (parsed.type === 'tournament' || parsed.type === 'swiss') {
         const endpoint = parsed.type === 'tournament'
           ? `https://lichess.org/api/tournament/${parsed.id}/games?pgnInJson=false&moves=false`
           : `https://lichess.org/api/swiss/${parsed.id}/games?pgnInJson=false&moves=false`;
-        const res = await fetch(endpoint, { headers: { 'Accept': 'application/x-ndjson' }, cache: 'no-store' });
+        const res = await fetch(endpoint, { headers: { 'Accept': 'application/x-ndjson' } });
         handleRateLimit(res);
         if (!res.ok) throw new Error(`API ${parsed.id} (HTTP ${res.status})`);
         const rawGames = (await res.text()).trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
 
-        return rawGames.map((g, idx) => ({
+        games = rawGames.map((g, idx) => ({
           pgnBoard: String(idx + 1),
           indexBoard: String(idx + 1),
           rawRound: '',
-          sourceIndex,
           whiteName: g.players?.white?.user?.name || 'Białe',
           blackName: g.players?.black?.user?.name || 'Czarne',
           resultHtml: formatResult(g)
         }));
+      } else {
+        const res = await fetch(`https://lichess.org/api/broadcast/round/${parsed.id}.pgn`);
+        handleRateLimit(res);
+        if (!res.ok) throw new Error(`PGN ${parsed.id} (HTTP ${res.status})`);
+        games = parsePgnGames(await res.text());
       }
 
-      const res = await fetch(`https://lichess.org/api/broadcast/round/${parsed.id}.pgn`, { cache: 'no-store' });
-      handleRateLimit(res);
-      if (!res.ok) throw new Error(`PGN ${parsed.id} (HTTP ${res.status})`);
-      return parsePgnGames(await res.text()).map(g => ({ ...g, sourceIndex }));
+      sourceCache.set(cacheKey, { ts: Date.now(), games });
+      return games.map(g => ({ ...g, sourceIndex }));
     }
 
-    async function loadGames() {
+    async function loadGames(forceFresh = false) {
       const rawUrls = parseUrlsList(urlsInput.value);
       const mode = modeSelect.value;
       const boardMode = boardModeSelect.value;
@@ -344,8 +360,9 @@
       const errors = [];
 
       for (let i = 0; i < valid.length; i++) {
+        if (i > 0) await sleep(INTER_REQUEST_DELAY_MS);
         try {
-          const games = await fetchSingleSource(valid[i], i);
+          const games = await fetchSingleSource(valid[i], i, forceFresh);
           sourceCounts.push(`#${i + 1}:${games.length}`);
           collected.push(...games);
         } catch (err) {
@@ -363,8 +380,13 @@
           })
         : collected;
 
-      renderGames(filtered, boardMode);
-      const errNote = errors.length ? ` | Błędy: ${errors.join(', ')}` : '';
+      if (collected.length === 0 && errors.length > 0 && lastGoodRender) {
+        gamesBody.innerHTML = lastGoodRender;
+      } else {
+        renderGames(filtered, boardMode);
+      }
+
+      const errNote = errors.length ? ` | ${errors.join(', ')}` : '';
       const modeLabel = mode === 'PL_MANUAL' ? 'lista Polaków' : 'pierwsze 6';
       const sampleBoards = filtered.slice(0, 6).map(g => `#${g.sourceIndex + 1}:${g.pgnBoard}(${g.rawRound || '-'})`).join(' ');
       setStatus(
@@ -372,24 +394,26 @@
       );
     }
 
-    async function safeLoadGames() {
+    async function safeLoadGames(forceFresh = false) {
       const now = Date.now();
       if (isLoading || now < backoffUntil) {
         if (now < backoffUntil) {
-          setStatus(`Pauza po limicie Lichess (429). Za ok. ${Math.ceil((backoffUntil - now) / 1000)}s...`);
+          const secs = Math.ceil((backoffUntil - now) / 1000);
+          setStatus(`Pauza po limicie Lichess (429). Za ok. ${secs}s...`);
         }
         return;
       }
       isLoading = true;
-      try { await loadGames(); }
+      try { await loadGames(forceFresh); }
       catch (err) { setStatus('Błąd: ' + err.message); }
       finally { isLoading = false; }
     }
 
     function startPolling() {
-      safeLoadGames();
+      const forceFresh = (Date.now() - (sourceCache.values().next().value?.ts || 0)) > CACHE_TTL_MS;
+      safeLoadGames(forceFresh);
       if (refreshTimer) clearInterval(refreshTimer);
-      refreshTimer = setInterval(safeLoadGames, REFRESH_INTERVAL_MS);
+      refreshTimer = setInterval(() => safeLoadGames(false), REFRESH_INTERVAL_MS);
     }
 
     function copyObsLink() {
@@ -412,7 +436,10 @@
       setStatus('Skopiowano link do OBS.');
     }
 
-    if (isObsMode && paramUrls) startPolling();
+    if (isObsMode && paramUrls) {
+      safeLoadGames(false);
+      refreshTimer = setInterval(() => safeLoadGames(false), REFRESH_INTERVAL_MS);
+    }
   </script>
 </body>
 </html>
